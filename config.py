@@ -1,0 +1,84 @@
+"""Sozlamalar. Hammasi .env faylidan (yoki muhit o'zgaruvchilaridan) o'qiladi."""
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+ENV_FILE = HERE / ".env"
+TZ = timezone(timedelta(hours=5), "Toshkent")  # O'zbekistonda yozgi vaqt yo'q
+
+
+def now() -> datetime:
+    """Toshkent vaqti (saytlar ham shu vaqtni ko'rsatadi)."""
+    return datetime.now(TZ).replace(tzinfo=None)
+
+
+def read_env() -> None:
+    if not ENV_FILE.exists():
+        return
+    for line in ENV_FILE.read_text("utf-8-sig").splitlines():
+        line = line.strip()
+        if line and not line.startswith("#") and "=" in line:
+            key, value = line.split("=", 1)
+            os.environ.setdefault(key.strip(), value.strip().strip("\"'"))
+
+
+def save_env(key: str, value: str) -> None:
+    lines = ENV_FILE.read_text("utf-8-sig").splitlines() if ENV_FILE.exists() else []
+    lines = [x for x in lines if not x.strip().startswith(f"{key}=")]
+    ENV_FILE.write_text("\n".join([*lines, f"{key}={value}"]) + "\n", "utf-8")
+    os.environ[key] = value
+
+
+def _num(key: str, default: float) -> float:
+    try:
+        return float(os.environ.get(key) or default)
+    except ValueError:
+        return default
+
+
+@dataclass
+class Config:
+    token: str
+    owner_id: int
+    data_dir: Path
+    browser: str        # auto | msedge | chrome | chromium
+    bus_every: float    # avtobus ro'yxati necha soniyada bir tekshiriladi
+    hot_every: float    # kimdir to'lov qilayotgan reysning joylar xaritasi
+    rail_every: float   # poyezdlar necha soniyada bir tekshiriladi
+    gap: float          # bitta saytga ketma-ket ikki so'rov orasi
+    remind: float       # javob bermasangiz, eslatma necha soniyadan keyin
+    warn_after: float   # sayt necha soniya ishlamasa, ogohlantirish yuboriladi
+    avto_url: str
+    rail_url: str
+    telegram_api: str
+    light: bool         # kichik server: brauzer kamroq xotira oladi, sahifalar bittadan ochiladi
+    port: int           # server port kutsa (0 = kerak emas)
+
+    @classmethod
+    def load(cls) -> "Config":
+        read_env()
+        env = os.environ.get
+        data = Path(env("DATA_DIR") or HERE / "data")
+        data.mkdir(parents=True, exist_ok=True)
+        return cls(
+            token=env("BOT_TOKEN", "").strip(),
+            owner_id=int(_num("OWNER_ID", 0)),
+            data_dir=data,
+            browser=(env("BROWSER_NAME") or "auto").lower(),
+            # Pastki chegaralar ataylab qo'yilgan: juda tez so'rasangiz, sayt IP'ingizni bloklaydi.
+            bus_every=max(_num("BUS_EVERY", 45), _num("MIN_EVERY", 30)),
+            hot_every=max(_num("HOT_EVERY", 20), _num("MIN_EVERY", 15)),
+            rail_every=max(_num("RAIL_EVERY", 60), _num("MIN_EVERY", 45)),
+            gap=_num("GAP", 4),
+            remind=_num("REMIND", 60),
+            warn_after=_num("WARN_AFTER", 600),
+            avto_url=(env("AVTO_URL") or "https://avtoticket.uz").rstrip("/"),
+            rail_url=(env("RAIL_URL") or "https://eticket.uzrailpass.uz").rstrip("/"),
+            telegram_api=env("TELEGRAM_API", ""),
+            light=env("LIGHT", "").lower() in ("1", "true", "yes"),
+            port=int(_num("PORT", 0)),
+        )

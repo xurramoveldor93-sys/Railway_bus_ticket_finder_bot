@@ -1,0 +1,8 @@
+# token, baza va jurnal hech qachon GitHub'ga chiqmaydi
+.env
+data/
+*.db
+*.log
+
+.venv/
+__pycache__/
