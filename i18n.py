@@ -325,6 +325,12 @@ T: dict[str, tuple[str, str, str]] = {
     "st_hot": ("Kimdir to'lov qilayotgan avtobus reysi har {n} soniyada tekshiriladi",
                "Автобусный рейс, где кто-то оплачивает место, проверяется каждые {n} секунд",
                "A bus trip where someone is paying for a seat is checked every {n} seconds"),
+    "backup": ("💾 Baza nusxasi: foydalanuvchilar, qidiruvlar va parol. Server qayta yonganda bot shundan tiklanadi.\n\n"
+               "Bu xabarni o'chirmang, qadalganicha qolsin. Hech kimga yubormang.\nOxirgi o'zgarish: {when}",
+               "💾 Копия базы: пользователи, поиски и пароль. После перезапуска сервера бот восстановится из неё.\n\n"
+               "Не удаляйте и не открепляйте это сообщение. Никому его не пересылайте.\nПоследнее изменение: {when}",
+               "💾 Database copy: users, searches and the password. The bot restores itself from it after a server restart.\n\n"
+               "Don't delete or unpin this message, and don't forward it to anyone.\nLast change: {when}"),
     "restarted": ("♻️ Bot qayta ishga tushdi, {n} ta kuzatuv davom etyapti.", "♻️ Бот перезапущен, активных поисков: {n}.",
                   "♻️ The bot restarted, active searches: {n}."),
     "expired": ("⌛️ Kuzatuv tugadi, sana o'tdi: {x}", "⌛️ Поиск завершён, дата прошла: {x}", "⌛️ Search finished, the date has passed: {x}"),

@@ -57,6 +57,7 @@ class Config:
     telegram_api: str
     light: bool         # kichik server: brauzer kamroq xotira oladi, sahifalar bittadan ochiladi
     port: int           # server port kutsa (0 = kerak emas)
+    backup: bool        # baza nusxasi admin bilan suhbatda saqlansinmi (diski yo'q server uchun)
 
     @classmethod
     def load(cls) -> "Config":
@@ -81,4 +82,5 @@ class Config:
             telegram_api=env("TELEGRAM_API", ""),
             light=env("LIGHT", "").lower() in ("1", "true", "yes"),
             port=int(_num("PORT", 0)),
+            backup=env("BACKUP", "").lower() in ("1", "true", "yes"),
         )

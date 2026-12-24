@@ -1,10 +1,10 @@
 """Saytlardan bo'sh joylarni o'qish.
 
-Ikkala sayt ham fonda ochilgan oddiy brauzer (Edge/Chrome) orqali o'qiladi:
-  * avtoticket.uz  — bot odam kabi reyslar sahifasini ochadi va sahifaning o'zi yuklagan javobni o'qiydi.
+Ikkala sayt ham fonda ochilgan oddiy brauzer (Edge/Chrome) orqali o'qiladi. Sayt bir marta ochiladi, keyin bot odam kabi
+sayt ichida sahifadan sahifaga o'tadi va sahifaning o'zi so'ragan javobni o'qiydi:
+  * avtoticket.uz  — reyslar sahifasi va reysning joylar xaritasi.
     (Sayt API'si begona dasturlarga yopiq: "origin is not allowed", shuning uchun uni chetlab o'tmaymiz.)
-  * eticket.uzrailpass.uz — bot sahifani ochadi, saytning o'z formasida "Izlash" ni bosadi va chiqqan natijani o'qiydi.
-    (To'g'ridan-to'g'ri so'rovni sayt rad etadi: "sahifani yangilang va qidiruvni qaytadan boshlang".)
+  * eticket.uzrailpass.uz — saytning tashqi havolalar uchun sahifasi (/pages/controller): qidiruvni saytning o'zi bajaradi.
 Bot hech narsa band qilmaydi, tizimga kirmaydi va to'lov qilmaydi, faqat ko'radi.
 """
 from __future__ import annotations
@@ -25,7 +25,6 @@ from playwright.async_api import TimeoutError as PlaywrightTimeout
 from playwright.async_api import async_playwright
 
 import i18n
-import places
 
 log = logging.getLogger("sayt")
 
@@ -89,9 +88,11 @@ class Status:
 
 # ---------------------------------------------------------------- brauzer
 
-# kichik serverda (512 MB) brauzer kamroq xotira olsin
+# kichik serverda (512 MB) brauzer kamroq xotira olsin; to'lov va hisoblagich skriptlari botga kerak emas
 LIGHT_ARGS = ["--disable-gpu", "--in-process-gpu", "--renderer-process-limit=1", "--disable-site-isolation-trials",
-              "--js-flags=--max-old-space-size=160,--max-semi-space-size=2"]
+              "--disable-remote-fonts", "--js-flags=--max-old-space-size=160,--max-semi-space-size=2",
+              "--host-resolver-rules=MAP js.stripe.com ~NOTFOUND,MAP *.google-analytics.com ~NOTFOUND,"
+              "MAP www.googletagmanager.com ~NOTFOUND"]
 
 
 class Browser:
@@ -99,7 +100,8 @@ class Browser:
 
     def __init__(self, choice: str = "auto", light: bool = False):
         self.choice, self.light = choice, light
-        self._turn = asyncio.Semaphore(1 if light else 2)     # kichik serverda bir vaqtda faqat bitta sahifa
+        self.patience = 90 if light else 30                   # kuchsiz protsessorda sahifa sekin ochiladi
+        self._turn = asyncio.Semaphore(1 if light else 2)     # va bir vaqtda faqat bitta sahifa ishlaydi
         self._pw = None
         self._browser = None
         self._pages: dict[str, tuple] = {}
@@ -171,17 +173,6 @@ class Browser:
                     self._pages.clear()
                 raise SiteError("x_page", text) from e
 
-    async def rest(self, name: str) -> None:
-        """Ish tugadi: sahifa fonda o'zi so'rov yuborib va xotira egallab turmasin."""
-        if self.light:
-            return await self.reset(name)
-        item = self._pages.get(name)
-        try:
-            if item:
-                await item[1].goto("about:blank", timeout=5000)
-        except Exception:
-            pass
-
     async def page(self, name: str):
         async with self._lock:
             if self._browser is None or not self._browser.is_connected():
@@ -194,6 +185,7 @@ class Browser:
                 await self._close(item[0])
             context = await self._browser.new_context(locale="uz-UZ", timezone_id="Asia/Tashkent")
             page = await context.new_page()
+            page.set_default_timeout(self.patience * 1000)
             self._pages[name] = (context, page, time.monotonic())
             return page
 
@@ -270,33 +262,61 @@ def parse_bus_seats(data: dict) -> tuple[int, ...]:
     return tuple(sorted(seats - taken))
 
 
+# Sayt Vue'da yozilgan: ichkarida sahifadan sahifaga uning o'z yo'riqchisi (router) bilan o'tamiz, sahifa qayta yuklanmaydi.
+BUS_GO_JS = """async (path) => {
+  const app = (document.querySelector('#app') || {}).__vue_app__;
+  const router = app && app.config.globalProperties.$router;
+  if (!router) return false;
+  if (location.pathname !== '/faq') await router.push('/faq');      // bir sahifani qayta ochish uchun avval undan chiqamiz
+  if (path !== '/faq') await router.push(path);
+  return true;
+}"""
+
+
 class Avtoticket:
     title = "avtoticket.uz"
 
-    def __init__(self, browser: Browser, base: str, timeout: float = 30):
-        self.browser, self.base, self.timeout = browser, base, timeout * 1000
+    def __init__(self, browser: Browser, base: str, timeout: float = 0):
+        self.browser, self.base, self.timeout = browser, base, (timeout or browser.patience) * 1000
+        self._visits = 0
 
-    async def _visit(self, url: str, needle: str) -> dict:
-        """Sahifani ochadi va sahifaning o'zi so'ragan `needle` javobini qaytaradi."""
+    async def _visit(self, path: str, needle: str, **asked) -> dict:
+        """Sayt ichida `path` sahifasiga o'tadi va sahifaning o'zi so'ragan javobni qaytaradi (`asked`: so'rovdagi qiymatlar)."""
+        try:
+            return await self._ask(path, lambda r: needle in r.url and _asked(r, asked))
+        except SiteError:
+            await self.reset()        # kechikib kelgan javob keyingi so'rovga aralashib ketmasin
+            raise
+
+    async def _ask(self, path: str, ours) -> dict:
         async with self.browser.visit():
             page = await self.browser.page("bus")
-            try:
-                async with page.expect_response(lambda r: needle in r.url, timeout=self.timeout) as waiting:
-                    opened = await page.goto(url, wait_until="commit", timeout=self.timeout)
+            self._visits += 1
+            async with page.expect_response(ours, timeout=self.timeout) as waiting:
+                if not await self._inside(page, path):
+                    opened = await page.goto(self.base + path, wait_until="commit", timeout=self.timeout)
                     if opened:
                         _check(opened.status, opened.headers.get("retry-after"))
-                answer = await waiting.value
-                _check(answer.status, answer.headers.get("retry-after"))
-                return json.loads(await answer.text())
-            finally:
-                await self.browser.rest("bus")
+            answer = await waiting.value
+            _check(answer.status, answer.headers.get("retry-after"))
+            data = json.loads(await answer.text())
+            await self._inside(page, "/faq")            # kutish paytida sahifa o'zi so'rov yuborib turmasin
+            return data
+
+    async def _inside(self, page, path: str) -> bool:
+        if not page.url.startswith(self.base) or (path != "/faq" and self._visits % 200 == 0):
+            return False                                # hali ochilmagan yoki yangilash vaqti kelgan
+        try:
+            return await page.evaluate(BUS_GO_JS, path)
+        except PlaywrightError:
+            return False
 
     async def trips(self, frm: str, to: str, date: str) -> tuple[list[Trip], list[str]]:
-        data = await self._visit(f"{self.base}/trips/{frm}/{to}/{date}", "/api/api-trips")
+        data = await self._visit(f"/trips/{frm}/{to}/{date}", "/api/api-trips", date=date, to=to, **{"from": frm})
         return parse_bus_trips(data, self.base, frm, to)
 
     async def seats(self, trip: Trip) -> tuple[int, ...]:
-        return parse_bus_seats(await self._visit(trip.url, "/api/bus/"))
+        return parse_bus_seats(await self._visit(trip.url.removeprefix(self.base), "/api/bus/"))
 
     async def reset(self) -> None:
         await self.browser.reset("bus")
@@ -346,31 +366,12 @@ def parse_trains(trains: list[dict], base: str, frm: str, to: str) -> list[Trip]
     return sorted(out, key=lambda t: t.depart)
 
 
-# Sayt oxirgi qidiruvni sessionStorage'da eslab qoladi va formani shundan to'ldiradi. Biz ham shu yerga yozamiz.
-FILL_JS = """(q) => {
-  const put = (k, v) => sessionStorage.setItem(k, v);
-  put('sf-name', q.from); put('sf-code', q.fromCode); put('st-name', q.to); put('st-code', q.toCode);
-  put('foundTrains', JSON.stringify({directions: {forward: {trains: [], date: q.date}}, kutish: true}));
-  sessionStorage.removeItem('trainsList'); sessionStorage.removeItem('savedData');
-}"""
-
-# Natija ustidagi "Dush 28 dek" kabi kunlar: shu yo'nalishning yonidagi kuni bo'lsa, o'shani bosamiz (sahifa qayta ochilmaydi).
-DAY_JS = """(want) => {
-  const utc = (t) => { const [d, m, y] = t.split('.').map(Number); return Date.UTC(y, m - 1, d); };
-  const tabs = [...document.querySelectorAll('.close-dates__item')];
-  const now = tabs.findIndex((t) => t.classList.contains('selected'));
-  const shown = (JSON.parse(sessionStorage.getItem('foundTrains') || '{}').directions || {}).forward;
-  if (now < 0 || !shown || !shown.date) return false;
-  const shift = Math.round((utc(want) - utc(shown.date)) / 864e5);
-  if (!shift || !tabs[now + shift]) return false;
-  tabs[now + shift].click();
-  return true;
-}"""
-
-RESULT_JS = """(want) => {
-  const f = JSON.parse(sessionStorage.getItem('foundTrains') || '{}');
-  const d = (f.directions || {}).forward;
-  return d && !f.kutish && d.date === want ? JSON.stringify(d.trains || []) : null;
+# Sayt Angular'da yozilgan: ichki havolaga o'tishni brauzer tarixi orqali bildiramiz, sahifa qayta yuklanmaydi.
+RAIL_GO_JS = """async (path) => {
+  const go = (p) => { history.pushState(null, '', p); dispatchEvent(new PopStateEvent('popstate', {state: null})); };
+  go('/uz/pages/how-to-buy');                          // bir sahifani qayta ochish uchun avval undan chiqamiz
+  await new Promise((done) => setTimeout(done, 200));
+  go(path);
 }"""
 
 
@@ -378,9 +379,8 @@ class Railway:
     title = "eticket.uzrailpass.uz"
     search_url = "/handbook/trains/list"
 
-    def __init__(self, browser: Browser, base: str, timeout: float = 30):
-        self.browser, self.base, self.timeout = browser, base, timeout
-        self._route = None       # hozir sahifada qaysi yo'nalish natijasi turibdi
+    def __init__(self, browser: Browser, base: str, timeout: float = 0):
+        self.browser, self.base, self.timeout = browser, base, timeout or browser.patience
         self._had: set = set()   # poyezdi bor deb ko'rilgan kunlar
         self._searches = 0
 
@@ -397,7 +397,7 @@ class Railway:
             raise SiteBlocked("x_denied", reason, n=status)
         _check(status)
         self._searches += 1
-        if self.browser.light and self._searches % 40 == 0:    # sahifa xotirada shishib ketmasin
+        if self._searches % 200 == 0:              # sahifa xotirada shishib ketmasin
             await self.reset()
         if not trains and (frm, to, date) in self._had:   # avval poyezd bor edi: adashmaslik uchun yana bir marta so'raymiz
             self._had.discard((frm, to, date))
@@ -407,96 +407,82 @@ class Railway:
         return parse_trains(trains, self.base, frm, to)
 
     async def _search(self, frm: str, to: str, date: str) -> tuple[int, str, list[dict]]:
-        page, want = await self.browser.page("train"), "{2}.{1}.{0}".format(*date.split("-"))
+        page = await self.browser.page("train")
+        path = "/uz/pages/controller?" + urlencode({"date": "{2}.{1}.{0}".format(*date.split("-")), "f": frm, "t": to})
         answers: list = []
-        on_answer = lambda r: answers.append(r) if self.search_url in r.url else None
+        ours = dict(date=date, depStationCode=frm, arvStationCode=to)
+        on_answer = lambda r: answers.append(r) if self.search_url in r.url and _asked(r, ours) else None
         page.on("response", on_answer)
         try:
-            same = self._route == (frm, to) and page.url.startswith(self.base)
-            if not (same and await page.evaluate(DAY_JS, want)):
-                await self._form(page, frm, to, want)
-            return await self._wait(page, answers, want)
+            if not page.url.startswith(self.base):       # avval sayt oddiy tashrifdagidek to'liq ochilsin
+                await self._open(page, "/uz/home")
+            await page.evaluate(RAIL_GO_JS, path)
+            found = await self._wait(answers, self.timeout / 2)
+            if not found:                                # ichki o'tish ishlamadi: havolani to'liq ochamiz
+                await self._open(page, path, settle=0)
+                found = await self._wait(answers, self.timeout)
+            if not found:
+                await self.reset()
+                raise SiteError("x_silent", f"{path}, {page.url}")
+            return found
         finally:
             page.remove_listener("response", on_answer)
 
-    async def _form(self, page, frm: str, to: str, want: str) -> None:
-        self._route = None
-        if not page.url.startswith(self.base):       # avval sayt oddiy tashrifdagidek to'liq ochilsin
-            await self._open(page, "/uz/home", 8000)
-        await page.evaluate(FILL_JS, {"from": places.by_rail(frm).name, "fromCode": frm,
-                                      "to": places.by_rail(to).name, "toCode": to, "date": want})
-        await self._open(page, "/uz/pages/trains-page", 4000)
-        await page.locator(".search-trains__form button[type=submit]").click(timeout=self.timeout * 1000)
-        self._route = (frm, to)
-
-    async def _open(self, page, path: str, settle: int) -> None:
-        opened = await page.goto(self.base + path, wait_until="load", timeout=self.timeout * 1000)
+    async def _open(self, page, path: str, settle: int = 10000) -> None:
+        opened = await page.goto(self.base + path, wait_until="load" if settle else "commit", timeout=self.timeout * 1000)
         if opened:
             _check(opened.status, opened.headers.get("retry-after"))
-        try:
-            await page.wait_for_load_state("networkidle", timeout=settle)
-        except PlaywrightTimeout:
-            pass
+        if settle:
+            try:
+                await page.wait_for_load_state("networkidle", timeout=settle)
+            except PlaywrightTimeout:
+                pass
 
-    async def _wait(self, page, answers: list, want: str) -> tuple[int, str, list[dict]]:
+    async def _wait(self, answers: list, timeout: float) -> tuple[int, str, list[dict]] | None:
         """Sayt javobini kutadi. 403 dan keyin saytning o'zi yana bir marta urinadi, shuning uchun darhol taslim bo'lmaymiz."""
-        end, bad_since, status, read = time.monotonic() + self.timeout, 0.0, 0, 0
-        while time.monotonic() < end:
-            await asyncio.sleep(0.15)
-            status = answers[-1].status if answers else 0
-            if status >= 400:
-                bad_since = bad_since or time.monotonic()
-                if time.monotonic() - bad_since > (4 if status == 403 else 0):
-                    self._route = None
-                    if status == 429 or status == 403 and "block" in (await self._text(answers[-1])).lower():
-                        raise SiteBlocked("x_often", retry_after=_seconds(answers[-1].headers.get("retry-after")))
-                    return status, _risk(await self._text(answers[-1])), []
+        end, bad_since = time.monotonic() + timeout, 0.0
+        while time.monotonic() < end or bad_since:
+            await asyncio.sleep(0.1)
+            if not answers:
                 continue
-            bad_since = 0.0
-            if status:
-                try:
-                    found = await page.evaluate(RESULT_JS, want)
-                except PlaywrightError:      # sayt natijani ko'rsatish uchun sahifani almashtiryapti
-                    continue
-                if found is not None:
-                    try:                     # keyingi kunga shu sahifadan o'tish uchun natija chizilishini kutamiz
-                        await page.locator(".close-dates__item.selected").wait_for(timeout=8000)
-                    except PlaywrightError:
-                        self._route = None
-                    return 200, "", json.loads(found)
-                if read != len(answers):
-                    read = len(answers)
-                    if self._empty(await self._text(answers[-1])):   # shu kunga poyezd yo'q
-                        self._route = None                           # bunda sayt kunlar qatorini ham yopadi
-                        return 200, "", []
-        self._route = None
-        raise SiteError("x_result" if status else "x_silent", f"{want}, {page.url}")
+            answer = answers[-1]
+            if answer.status < 400:
+                return 200, "", self._read(await asyncio.wait_for(answer.text(), 15))
+            bad_since = bad_since or time.monotonic()
+            if time.monotonic() - bad_since > (self.timeout / 6 if answer.status == 403 else 0):
+                body = await self._text(answer)
+                if answer.status == 429 or answer.status == 403 and "block" in body.lower():
+                    raise SiteBlocked("x_often", retry_after=_seconds(answer.headers.get("retry-after")))
+                return answer.status, _risk(body), []
+        return None
 
-    def _empty(self, body: str) -> bool:
-        """Poyezd topilmagan kunda javob {"data": {"directions": {}}} bo'ladi va sahifada hech narsa saqlanmaydi."""
-        try:
-            data = json.loads(body).get("data")
-        except (ValueError, AttributeError):      # sahifa almashib, javobni o'qib bo'lmadi: natijani sahifadan kutamiz
-            return False
+    @staticmethod
+    def _read(body: str) -> list[dict]:
+        """Poyezdlar ro'yxati. Poyezd yo'q kunda javob {"data": {"directions": {}}} bo'ladi."""
+        data = json.loads(body).get("data")
         if not isinstance(data, dict):            # sayt 200 qaytardi, lekin natija o'rnida xato
-            self._route = None
             raise SiteError("x_unclear", body[:200])
-        return not (data.get("directions") or {}).get("forward")
+        return ((data.get("directions") or {}).get("forward") or {}).get("trains") or []
 
     @staticmethod
     async def _text(answer) -> str:
         try:
-            return await asyncio.wait_for(answer.text(), 3)
+            return await asyncio.wait_for(answer.text(), 5)
         except Exception:
             return ""
 
     async def reset(self) -> None:
-        self._route = None
         await self.browser.reset("train")
 
 
-def _seconds(value: str | None) -> float:
-    return float(value) if (value or "").isdigit() else 0
+def _asked(answer, values: dict) -> bool:
+    """Javob aynan shu so'rovniki ekanini tekshiradi (oldingisi kechikib kelgan bo'lishi mumkin)."""
+    try:
+        body = answer.request.post_data_json or {}
+        body = (body.get("directions") or {}).get("forward") or body
+        return all(str(body[k]) == str(v) for k, v in values.items() if k in body)
+    except Exception:
+        return True
 
 
 def _risk(text: str) -> str:
@@ -506,3 +492,7 @@ def _risk(text: str) -> str:
         return " ".join(str(p[k]) for k in ("riskCode", "reason") if p.get(k))
     except (ValueError, AttributeError):
         return ""
+
+
+def _seconds(value: str | None) -> float:
+    return float(value) if (value or "").isdigit() else 0

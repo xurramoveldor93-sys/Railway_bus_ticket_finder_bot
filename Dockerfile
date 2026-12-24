@@ -5,6 +5,7 @@ ENV PYTHONUNBUFFERED=1 \
     PLAYWRIGHT_BROWSERS_PATH=/opt/brauzer \
     BROWSER_NAME=chromium \
     LIGHT=1 \
+    BACKUP=1 \
     DATA_DIR=/data
 
 WORKDIR /app

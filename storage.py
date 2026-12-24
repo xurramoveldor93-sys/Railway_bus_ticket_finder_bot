@@ -54,6 +54,7 @@ class Seen:
 
 class DB:
     def __init__(self, path: Path | str):
+        self.path = path
         self.c = sqlite3.connect(path, isolation_level=None)
         self.c.row_factory = sqlite3.Row
         self.c.execute("PRAGMA journal_mode=WAL")

@@ -32,6 +32,7 @@ from aiogram.types import (BotCommand, BotCommandScopeChat, CallbackQuery, Error
 
 from aiohttp import web
 
+import backup
 import dates
 import places
 import texts
@@ -160,9 +161,9 @@ class Tell:
         except TelegramAPIError:
             pass
 
-    async def plain(self, uid: int, key: str, **values) -> None:
+    async def plain(self, uid: int, key: str, silent: bool = False, **values) -> None:
         try:
-            await self._send(uid, escape(t(self.lang(uid), key, **values)))
+            await self._send(uid, escape(t(self.lang(uid), key, **values)), silent=silent)
         except TelegramAPIError:
             log.exception("Xabar yuborilmadi")
 
@@ -1159,7 +1160,7 @@ async def greet(db: DB, tell: Tell, fresh: bool) -> None:
     """Qayta ishga tushganda: adminga xabar; menyu o'zgargan bo'lsa, hammaga yangisi."""
     owner, active = db.owner(), len(db.watches(active=True))
     if active:
-        await tell.plain(owner, "restarted", n=active)
+        await tell.plain(owner, "restarted", silent=True, n=active)
     for u in db.users("owner", "ok"):
         try:
             if not u["lang"]:                     # til hali tanlanmagan (eski versiyadan o'tganlar)
@@ -1180,9 +1181,15 @@ async def main() -> None:
                                   RotatingFileHandler(cfg.data_dir / "bot.log", maxBytes=1_000_000, backupCount=2,
                                                       encoding="utf-8")])
     logging.getLogger("aiogram.event").setLevel(logging.WARNING)
+    if cfg.port:
+        await answer_port(cfg.port)           # server dastur yonganini darhol bilsin
     bot = await login(cfg)
     me = await bot.me()
-    db = DB(cfg.data_dir / "bot.db")
+    path, copy, keep = cfg.data_dir / "bot.db", 0, cfg.backup and cfg.owner_id
+    if keep:
+        await backup.wait_alone(bot)
+        copy = await backup.restore(bot, cfg.owner_id, path)
+    db = DB(path)
     fresh = not db.meta("password")
     if fresh:
         db.set_meta("password", new_password())
@@ -1207,18 +1214,39 @@ async def main() -> None:
     else:
         await greet(db, tell, fresh)
     keep_awake()
-    if cfg.port:
-        await answer_port(cfg.port)
-    work = asyncio.create_task(watcher.run())
+    work = [asyncio.create_task(watcher.run())]
+    keeper = backup.Keeper(bot, db, cfg.owner_id, copy) if keep else None
+    if keeper:
+        work.append(asyncio.create_task(keeper.run()))
     try:
-        await dp.start_polling(bot)
+        await dp.start_polling(bot, close_bot_session=False)
     finally:
-        work.cancel()
-        await asyncio.gather(work, return_exceptions=True)
+        for task in work:
+            task.cancel()
+        await asyncio.gather(*work, return_exceptions=True)
+        if keeper:
+            await keeper.save()               # server o'chyapti: oxirgi o'zgarishlar ham saqlansin
         await browser.close()
+        await bot.session.close()
+
+
+async def move() -> None:
+    """github.bat shuni chaqiradi: serverga birinchi marta o'tishda kompyuterdagi baza ham birga ko'chsin."""
+    cfg = Config.load()
+    if not re.fullmatch(r"\d+:[\w-]{30,}", cfg.token):
+        return
+    logging.basicConfig(level=logging.WARNING, format="%(message)s")
+    bot = make_bot(cfg)
+    try:
+        print(await backup.move(bot, cfg.data_dir / "bot.db"))
+    finally:
+        await bot.session.close()
 
 
 if __name__ == "__main__":
+    if "--nusxa" in sys.argv:
+        asyncio.run(move())
+        raise SystemExit
     lock = only_one()
     try:
         asyncio.run(main())

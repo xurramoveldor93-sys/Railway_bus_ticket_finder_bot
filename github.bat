@@ -26,6 +26,15 @@ if errorlevel 1 goto unsafe
 git check-ignore -q data/bot.db
 if errorlevel 1 goto unsafe
 
+rem Serverga birinchi o'tishda kompyuterdagi baza ham ko'chadi: Telegramdagi suhbatingizga qadaladi, server shundan oladi
+if not exist ".venv\Scripts\python.exe" goto connect
+if not exist "data\bot.db" goto connect
+set PYTHONUTF8=1
+echo Kompyuterdagi bazani tekshiryapman...
+".venv\Scripts\python.exe" bot.py --nusxa
+echo.
+
+:connect
 echo GitHub bilan bog'lanyapman...
 echo Kirish oynasi ochilsa, aynan %OWNER% hisobiga kiring.
 echo.

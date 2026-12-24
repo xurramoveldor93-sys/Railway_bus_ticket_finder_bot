@@ -62,22 +62,27 @@ Vaqtlarni kamaytirmaslikni maslahat beraman: poyezd sayti ketma-ket qidiruv ko'p
 
 ## Serverda ishlatish
 
-Kompyuterga bog'lanib qolmaslik uchun botni serverga qo'yish mumkin. Bitta bot bir vaqtda faqat bitta joyda ishlaydi: **serverda yoqishdan oldin kompyuterdagi qora oynani yoping.**
+Kompyuterga bog'lanib qolmaslik uchun bot [Render](https://dashboard.render.com) ning bepul tarifida ishlaydi, uni [UptimeRobot](https://uptimerobot.com) uyg'oq ushlab turadi. Bitta bot bir vaqtda faqat bitta joyda ishlaydi: **kompyuterdagi qora oyna yopiq tursin.** Ochiq qolsa, serverdagi bot u yopilishini kutib turadi.
 
 1. `github.bat` ni oching: kodni GitHub'ga yuklaydi. Token (`.env`) va baza (`data`) yuklanmaydi.
-2. [Render](https://dashboard.render.com) da **New → Blueprint** ni bosib, shu omborni tanlang. Sozlamalar `render.yaml` dan o'qiladi.
+2. Render'da **New → Blueprint** ni bosib, shu omborni tanlang. Sozlamalar `render.yaml` dan o'qiladi.
 3. Render so'ragan ikki qiymatni kiriting: `BOT_TOKEN` (@BotFather bergan token) va `OWNER_ID` (Telegram ID raqamingiz, u kompyuterdagi `data/bot.log` da "Bot egasi" qatorida turadi).
-4. **Logs** da "ishga tushdi" va 5 daqiqadan keyin "Ishlayapti: ..." chiqsa, bot saytlarni o'qiyapti. Telegramda `/start` bosing.
+4. UptimeRobot'da **Add New Monitor** ni bosing: turi **HTTP(s)**, manzil `https://<nomi>.onrender.com/`, oralig'i **5 daqiqa**.
+5. Render **Logs** da "ishga tushdi" va qidiruv ochilgandan keyin "Ishlayapti: ..." chiqsa, bot saytlarni o'qiyapti.
 
-Bilib qo'ying:
+Kod o'zgarsa, `github.bat` ni yana oching: Render yangi versiyani o'zi o'rnatadi (bir necha daqiqa).
 
-- **Bepul tarif to'g'ri kelmaydi.** 15 daqiqa hech kim kirmasa, u uxlab qoladi va saytlar tekshirilmaydi, baza ham o'chib ketadi. `render.yaml` da eng arzon doimiy tarif yozilgan: 512 MB xotira va 1 GB disk.
-- **Baza yangidan boshlanadi:** til, parol va kuzatuvlarni serverda qayta kiritasiz.
-- **Sayt serverni rad etishi mumkin,** chunki server chet elda. Bunday bo'lsa, bot Telegramda yozadi: u holda O'zbekistondagi server yoki kompyuter qoladi.
-- **Xotira yetmasa** (Render "out of memory" desa), kattaroq tarif kerak.
+**Baza qayerda.** Bepul serverda disk yo'q, u qayta yonsa, hamma fayl o'chadi. Shuning uchun bot bazani (foydalanuvchilar, qidiruvlar, parol) siz bilan suhbatda **qadalgan xabarda** saqlaydi, har o'zgarishda yangilaydi va yonganda o'shandan tiklanadi. Bu xabarni o'chirmang, qadoqdan olmang va hech kimga yubormang. Kompyuterdagi baza birinchi marta `github.bat` ochilganda o'zi ko'chadi.
+
+Bepul tarifning cheklovlari:
+
+- **Bir oyda 750 soat.** Bitta bot kechayu kunduz ishlasa, 744 soat ketadi. Shu Render hisobida ikkinchi bepul xizmat ham doim yoniq tursa, soat yetmaydi va oy oxirigacha hammasi to'xtaydi.
+- **Protsessor juda kuchsiz** (oddiy protsessorning o'ndan biri), shuning uchun tekshirish kompyuterdagidan sekinroq bo'lishi mumkin. Haqiqiy tezlik **👑 Admin → ⚙️ Bot holati** da ko'rinadi.
+- **Sayt serverni rad etishi mumkin,** chunki u chet elda. Bunday bo'lsa, bot Telegramda yozadi: u holda O'zbekistondagi server yoki kompyuter qoladi.
+- **Render istagan payti qayta yoqishi mumkin.** Bunda bir-ikki daqiqa uzilish bo'ladi, qidiruvlar saqlanib qoladi.
 
 Boshqa serverda (VPS): `docker build -t chipta-bot .`, keyin `docker run -d --restart=always -v chipta:/data -e BOT_TOKEN=... -e OWNER_ID=... chipta-bot`.
 
 ## Fayllar
 
-`bot.py` Telegram qismi · `watcher.py` tekshirish va signal qoidalari · `sites.py` saytlarni o'qish · `places.py` bekat kodlari · `dates.py` yozilgan sanani tushunish · `i18n.py` uch tildagi matnlar · `texts.py` xabarlarni yig'ish · `storage.py` baza (`data/bot.db`) · `check.py` Telegramsiz tekshiruv (natijasi `data/tekshir.log` da) · `Dockerfile`, `render.yaml` server uchun · `github.bat` kodni GitHub'ga yuklash
+`bot.py` Telegram qismi · `watcher.py` tekshirish va signal qoidalari · `sites.py` saytlarni o'qish · `places.py` bekat kodlari · `dates.py` yozilgan sanani tushunish · `i18n.py` uch tildagi matnlar · `texts.py` xabarlarni yig'ish · `storage.py` baza (`data/bot.db`) · `backup.py` bazaning Telegramdagi nusxasi · `check.py` Telegramsiz tekshiruv (natijasi `data/tekshir.log` da) · `Dockerfile`, `render.yaml` server uchun · `github.bat` kodni GitHub'ga yuklash

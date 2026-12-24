@@ -48,6 +48,7 @@ class Site:
     checks: int = 0
     error: SiteError | None = None
     last_call: float = 0
+    took: float = 0       # bitta murojaat o'rtacha necha soniya olyapti (kuchsiz serverda uzayadi)
     slow: float = 1       # sayt bloklasa, shuncha marta sekinlashamiz; bir soat tinch o'tsa, qaytadan tezlashamiz
     slow_at: float = 0
 
@@ -112,7 +113,7 @@ class Watcher:
     def cycle(self, mode: str, watches: list[Watch] | None = None) -> float:
         """Har bir kun amalda necha soniyada bir tekshiriladi (kunlar ko'paysa, uzayadi)."""
         site, jobs = self.sites[mode], self.jobs(mode, watches)
-        one = site.gap * site.slow * 1.05 + (1.5 if mode == "train" else 3)
+        one = site.gap * site.slow * 1.05 + (site.took or (1.5 if mode == "train" else 3))
         calls = len(jobs) if mode == "train" else sum(-(-len(d) // 3) for d in jobs.values())
         return max(site.every * site.slow, calls * one)
 
@@ -124,10 +125,13 @@ class Watcher:
             pause = site.last_call + site.gap * site.slow * random.uniform(0.8, 1.3) - time.monotonic()
             if pause > 0:
                 await asyncio.sleep(pause)
+            began = time.monotonic()
             try:
                 return await func(*args)
             finally:
                 site.last_call = time.monotonic()
+                spent = site.last_call - began
+                site.took = site.took * 0.8 + spent * 0.2 if site.took else spent
 
     async def _bus_status(self, t: Trip) -> Status:
         if t.open <= 0:
