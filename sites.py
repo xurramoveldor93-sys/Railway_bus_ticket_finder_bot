@@ -95,6 +95,18 @@ LIGHT_ARGS = ["--disable-gpu", "--in-process-gpu", "--renderer-process-limit=1",
               "MAP www.googletagmanager.com ~NOTFOUND"]
 
 
+# Brauzer uzoq ishlasa, xotirasi asta-sekin shishadi (Playwright har bir so'rovni sahifa yopilguncha saqlaydi).
+REUSE = 100               # shuncha murojaatdan keyin sahifa yangisiga almashadi
+FRESH = 6 * 3600          # va shuncha soniyada bir marta brauzerning o'zi qaytadan ochiladi
+
+
+@dataclass
+class Tab:
+    context: object
+    page: object
+    uses: int = 1
+
+
 class Browser:
     """Bitta ko'rinmas brauzer, har bir sayt uchun alohida sahifa."""
 
@@ -104,7 +116,9 @@ class Browser:
         self._turn = asyncio.Semaphore(1 if light else 2)     # va bir vaqtda faqat bitta sahifa ishlaydi
         self._pw = None
         self._browser = None
-        self._pages: dict[str, tuple] = {}
+        self._pages: dict[str, Tab] = {}
+        self._opened = 0.0        # brauzer qachon ochilgan
+        self._active = 0          # hozir nechta murojaat ketyapti
         self._lock = asyncio.Lock()
         self.name = ""
 
@@ -151,7 +165,10 @@ class Browser:
     async def visit(self):
         """Saytga bitta murojaat: navbat kutadi va brauzer xatolarini SiteError ga aylantiradi."""
         async with self._turn:
+            self._active += 1
             try:
+                if self._active == 1 and self._browser and time.monotonic() - self._opened > FRESH:
+                    await self.close()
                 yield
             except SiteError:
                 raise
@@ -168,25 +185,28 @@ class Browser:
                 elif not isinstance(e, PlaywrightError):
                     raise
                 elif "crash" in text.lower():                            # sahifa qulagan: keyingi safar yangisi ochiladi
-                    for item in list(self._pages.values()):
-                        await self._close(item[0])
+                    for tab in list(self._pages.values()):
+                        await self._close(tab.context)
                     self._pages.clear()
                 raise SiteError("x_page", text) from e
+            finally:
+                self._active -= 1
 
     async def page(self, name: str):
         async with self._lock:
             if self._browser is None or not self._browser.is_connected():
                 self._pages.clear()
-                self._browser = await self._launch()
-            item = self._pages.get(name)
-            if item and not item[1].is_closed() and time.monotonic() - item[2] < 6 * 3600:
-                return item[1]
-            if item:
-                await self._close(item[0])
+                self._browser, self._opened = await self._launch(), time.monotonic()
+            tab = self._pages.get(name)
+            if tab and not tab.page.is_closed() and tab.uses < REUSE:
+                tab.uses += 1
+                return tab.page
+            if tab:
+                await self._close(tab.context)
             context = await self._browser.new_context(locale="uz-UZ", timezone_id="Asia/Tashkent")
             page = await context.new_page()
             page.set_default_timeout(self.patience * 1000)
-            self._pages[name] = (context, page, time.monotonic())
+            self._pages[name] = Tab(context, page)
             return page
 
     @staticmethod
@@ -198,15 +218,17 @@ class Browser:
 
     async def reset(self, name: str) -> None:
         async with self._lock:
-            item = self._pages.pop(name, None)
-            if item:
-                await self._close(item[0])
+            tab = self._pages.pop(name, None)
+            if tab:
+                await self._close(tab.context)
 
     async def close(self) -> None:
-        if self._browser:
-            await self._close(self._browser)
-        self._browser = None
-        await self._stop()
+        async with self._lock:
+            if self._browser:
+                await self._close(self._browser)
+            self._browser = None
+            self._pages.clear()
+            await self._stop()
 
 
 def _check(status: int, retry_after: str | None = None) -> None:
@@ -278,7 +300,6 @@ class Avtoticket:
 
     def __init__(self, browser: Browser, base: str, timeout: float = 0):
         self.browser, self.base, self.timeout = browser, base, (timeout or browser.patience) * 1000
-        self._visits = 0
 
     async def _visit(self, path: str, needle: str, **asked) -> dict:
         """Sayt ichida `path` sahifasiga o'tadi va sahifaning o'zi so'ragan javobni qaytaradi (`asked`: so'rovdagi qiymatlar)."""
@@ -291,7 +312,6 @@ class Avtoticket:
     async def _ask(self, path: str, ours) -> dict:
         async with self.browser.visit():
             page = await self.browser.page("bus")
-            self._visits += 1
             async with page.expect_response(ours, timeout=self.timeout) as waiting:
                 if not await self._inside(page, path):
                     opened = await page.goto(self.base + path, wait_until="commit", timeout=self.timeout)
@@ -304,8 +324,8 @@ class Avtoticket:
             return data
 
     async def _inside(self, page, path: str) -> bool:
-        if not page.url.startswith(self.base) or (path != "/faq" and self._visits % 200 == 0):
-            return False                                # hali ochilmagan yoki yangilash vaqti kelgan
+        if not page.url.startswith(self.base):          # sayt hali ochilmagan
+            return False
         try:
             return await page.evaluate(BUS_GO_JS, path)
         except PlaywrightError:
@@ -382,7 +402,6 @@ class Railway:
     def __init__(self, browser: Browser, base: str, timeout: float = 0):
         self.browser, self.base, self.timeout = browser, base, timeout or browser.patience
         self._had: set = set()   # poyezdi bor deb ko'rilgan kunlar
-        self._searches = 0
 
     async def trains(self, frm: str, to: str, date: str) -> list[Trip]:
         for attempt in range(2):
@@ -396,9 +415,6 @@ class Railway:
         if status == 403:
             raise SiteBlocked("x_denied", reason, n=status)
         _check(status)
-        self._searches += 1
-        if self._searches % 200 == 0:              # sahifa xotirada shishib ketmasin
-            await self.reset()
         if not trains and (frm, to, date) in self._had:   # avval poyezd bor edi: adashmaslik uchun yana bir marta so'raymiz
             self._had.discard((frm, to, date))
             return await self.trains(frm, to, date)
