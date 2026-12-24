@@ -9,8 +9,12 @@ ENV PYTHONUNBUFFERED=1 \
 
 WORKDIR /app
 COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt \
- && playwright install --with-deps --only-shell chromium
+# libatomic1 Playwright ichidagi node'ga kerak, "slim" tizimda u yo'q
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends libatomic1 libstdc++6 \
+ && pip install --no-cache-dir --root-user-action=ignore -r requirements.txt \
+ && playwright install --with-deps --only-shell chromium \
+ && rm -rf /var/lib/apt/lists/*
 
 COPY *.py ./
 RUN mkdir -p /data

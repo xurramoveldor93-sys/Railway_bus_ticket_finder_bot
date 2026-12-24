@@ -1,15 +1,12 @@
 # Render: New > Blueprint > shu ombor. BOT_TOKEN va OWNER_ID ni Render o'zi so'raydi.
 services:
-  - type: worker
-    name: chipta-kuzatuvchi-bot
+  - type: web
+    name: railway-bus-ticket-bot
     runtime: docker
     region: frankfurt
-    plan: 0.5c-512mb        # doim ishlab turadi; bepul tarif bu botga to'g'ri kelmaydi (README)
+    plan: free              # uxlab qolmasligi uchun UptimeRobot har 5 daqiqada murojaat qiladi (README)
+    healthCheckPath: /
     autoDeployTrigger: commit
-    disk:                   # foydalanuvchilar va kuzatuvlar bazasi shu yerda saqlanadi
-      name: baza
-      mountPath: /data
-      sizeGB: 1
     envVars:
       - key: BOT_TOKEN
         sync: false
