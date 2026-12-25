@@ -530,17 +530,28 @@ class RailDesk(Desk):
             response_keys = ",".join(sorted(k for k in body if re.fullmatch(r"[A-Za-z][A-Za-z0-9_-]{0,31}", str(k)))[:12])
             content_type = answer.headers.get("content-type", "unknown").split(";", 1)[0][:48]
 
+            # Only record the presence and names of CAPTCHA-related headers; never their values.
+            try:
+                request_headers = await answer.request.all_headers()
+                captcha_headers = sorted(
+                    key for key in request_headers
+                    if "captcha" in key.lower() or "recaptcha" in key.lower()
+                )
+                captcha_header_state = ",".join(captcha_headers) or "none"
+            except PlaywrightError:
+                captcha_header_state = "unavailable"
+
             if answer.status < 400 and not is_recaptcha:
                 log.info(
-                    "eticket.uzrailpass.uz: login API javobi HTTP %s; content-type=%s; response_keys=%s; CAPTCHA qiymati mavjud",
-                    answer.status, content_type, response_keys or "-",
+                    "eticket.uzrailpass.uz: login API javobi HTTP %s; content-type=%s; response_keys=%s; captcha_header_names=%s",
+                    answer.status, content_type, response_keys or "-", captcha_header_state,
                 )
                 return
 
             log.warning(
                 "eticket.uzrailpass.uz: login rad etildi; HTTP=%s; content-type=%s; response_keys=%s; "
-                "error_keys=%s; error_labels=%s; CAPTCHA qiymati yuborilgan; urinish=%s",
-                answer.status, content_type, response_keys or "-", error_keys or "-", error_labels or "-", attempt + 1,
+                "error_keys=%s; error_labels=%s; captcha_header_names=%s; urinish=%s",
+                answer.status, content_type, response_keys or "-", error_keys or "-", error_labels or "-", captcha_header_state, attempt + 1,
             )
             if not is_recaptcha:
                 raise no_entry(said(body) or f"HTTP {answer.status}")
