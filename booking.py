@@ -463,40 +463,109 @@ class RailDesk(Desk):
             await asyncio.sleep(0.3)
         raise no_entry("sayt javob bermadi")
 
+    @staticmethod
+    def _login_error_details(body: dict) -> tuple[bool, str, str]:
+        """Login javobidan maxfiy qiymatlarni chiqarmasdan xato shaklini ajratadi."""
+        errors = body.get("errors") or body.get("error") or ()
+        keys: set[str] = set()
+        labels: set[str] = set()
+        recaptcha = False
+
+        def visit(item) -> None:
+            nonlocal recaptcha
+            if isinstance(item, dict):
+                for key, value in item.items():
+                    key_text = str(key)
+                    if re.fullmatch(r"[A-Za-z][A-Za-z0-9_-]{0,31}", key_text):
+                        keys.add(key_text)
+                    if isinstance(value, str):
+                        normalized = value.strip().lower()
+                        if key_text.lower() in ("field", "code", "errorcode", "type"):
+                            if normalized in ("recaptcha", "captcha", "invalid_recaptcha"):
+                                recaptcha = True
+                            if re.fullmatch(r"[A-Za-z][A-Za-z0-9_.-]{0,39}", value.strip()):
+                                labels.add(f"{key_text}={value.strip()}")
+                        elif key_text.lower() in ("message", "messageuz", "messageru", "messageen", "detail", "description"):
+                            if "recaptcha" in normalized or "captcha" in normalized:
+                                recaptcha = True
+                    elif isinstance(value, (dict, list)):
+                        visit(value)
+            elif isinstance(item, list):
+                for value in item:
+                    visit(value)
+            elif isinstance(item, str) and ("recaptcha" in item.lower() or item.strip().lower() == "captcha"):
+                recaptcha = True
+
+        visit(errors)
+        return recaptcha, ",".join(sorted(keys)[:12]), ",".join(sorted(labels)[:8])
+
     async def _press_login(self, page) -> None:
-        """"KIRISH" ni bosadi va saytning javobini o'qiydi. Rad etilsa, BookError."""
+        """Kirish javobini tekshiradi; CAPTCHA qiymati logga hech qachon yozilmaydi."""
         check = ""
-        for again in (True, False):
+        for attempt in range(2):
             check = await self._checked(page, check)
+            if not check:
+                log.warning(
+                    "eticket.uzrailpass.uz: yangi CAPTCHA natijasi olinmadi; login so'rovi yuborilmadi (urinish %s)",
+                    attempt + 1,
+                )
+                raise BookError("be_robot", site=True)
             try:
-                async with page.expect_response(lambda r: urlsplit(r.url).path.endswith("/api/v1/auth/login") and r.request.method == "POST") as waiting:
+                async with page.expect_response(
+                    lambda r: urlsplit(r.url).path.endswith("/api/v1/auth/login") and r.request.method == "POST"
+                ) as waiting:
                     await page.locator("form button[type=submit]").first.click()
                 answer = await waiting.value
             except PlaywrightTimeout:
                 if await self._challenge(page):
                     raise BookError("be_human", site=True) from None
                 raise
-            if answer.status < 400:
-                return
+
             if answer.status == 429:
+                log.warning("eticket.uzrailpass.uz: login HTTP 429; sayt so'rovlar tezligini chekladi")
                 raise SiteBlocked("x_often")
+
             body = await body_of(answer)
-            if not any(isinstance(x, dict) and x.get("field") == "recaptcha" for x in body.get("errors") or ()):
+            is_recaptcha, error_keys, error_labels = self._login_error_details(body)
+            response_keys = ",".join(sorted(k for k in body if re.fullmatch(r"[A-Za-z][A-Za-z0-9_-]{0,31}", str(k)))[:12])
+            content_type = answer.headers.get("content-type", "unknown").split(";", 1)[0][:48]
+
+            if answer.status < 400 and not is_recaptcha:
+                log.info(
+                    "eticket.uzrailpass.uz: login API javobi HTTP %s; content-type=%s; response_keys=%s; CAPTCHA qiymati mavjud",
+                    answer.status, content_type, response_keys or "-",
+                )
+                return
+
+            log.warning(
+                "eticket.uzrailpass.uz: login rad etildi; HTTP=%s; content-type=%s; response_keys=%s; "
+                "error_keys=%s; error_labels=%s; CAPTCHA qiymati yuborilgan; urinish=%s",
+                answer.status, content_type, response_keys or "-", error_keys or "-", error_labels or "-", attempt + 1,
+            )
+            if not is_recaptcha:
                 raise no_entry(said(body) or f"HTTP {answer.status}")
-            log.info("eticket.uzrailpass.uz: ko'rinmas tekshiruv o'tmadi%s", ", sayt so'raganidek yana bir marta urinaman" if again else "")
+            if attempt == 0:
+                log.info("eticket.uzrailpass.uz: sayt CAPTCHA xatosini qaytardi; bitta yangi natija bilan qayta uriniladi")
+
         raise BookError("be_robot", site=True)
 
     async def _checked(self, page, old: str) -> str:
-        """Sayt kirishdan oldin ko'rinmas tekshiruvini o'tkazadi va natijasini varaqqa `captcha` nomi bilan yozadi. Kuchsiz serverda bu
-        ancha vaqt oladi: undan oldin bosilsa, sayt "robot emasligingizni tasdiqlab bo'lmadi" deydi. `old`: ishlatib bo'lingan natija."""
+        """Sayt yaratgan CAPTCHA natijasini kutadi; qiymatning o'zi hech qachon logga yozilmaydi."""
         began = time.monotonic()
         while time.monotonic() - began < self.browser.patience:
-            if (now := await self._stored(page, "captcha")) and now != old:
-                log.info("eticket.uzrailpass.uz: ko'rinmas tekshiruv %.0f soniyada tugadi", time.monotonic() - began)
-                return now
+            current = await self._stored(page, "captcha")
+            if current and current != old:
+                log.info(
+                    "eticket.uzrailpass.uz: CAPTCHA natijasi brauzerda yangilandi %.0f soniyada",
+                    time.monotonic() - began,
+                )
+                return current
             await asyncio.sleep(0.3)
-        log.warning("eticket.uzrailpass.uz: ko'rinmas tekshiruv tugamadi")
-        return old
+        if old:
+            log.warning("eticket.uzrailpass.uz: yangi CAPTCHA natijasi kelmadi; oldingi qiymat qayta yuborilmaydi")
+        else:
+            log.warning("eticket.uzrailpass.uz: CAPTCHA natijasi brauzerda topilmadi")
+        return ""
 
     @staticmethod
     async def _toast(page, which: str = TOAST) -> str:
