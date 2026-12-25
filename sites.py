@@ -228,11 +228,15 @@ class Browser:
             for channel in self._channels():
                 try:
                     self._pw = self._pw or await async_playwright().start()
+                    headless = not self.window
                     browser = await self._pw.chromium.launch(
-                        channel=channel, headless=not self.window, slow_mo=250 if self.window else 0,
+                        channel=channel, headless=headless, slow_mo=250 if self.window else 0,
                         args=["--blink-settings=imagesEnabled=false", *(LIGHT_ARGS if self.light else [])])
                     self.name = channel or "chromium"
-                    log.info("Brauzer ishga tushdi: %s %s", self.name, browser.version)
+                    log.info(
+                        "Brauzer ishga tushdi: %s %s (headless=%s, light=%s)",
+                        self.name, browser.version, headless, self.light,
+                    )
                     if self.light:
                         _step_back()
                     return browser
