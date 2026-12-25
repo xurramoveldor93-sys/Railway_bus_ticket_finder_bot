@@ -1,2 +1,4 @@
-aiogram>=3.13,<4
-playwright>=1.49
+aiogram==3.34.0
+playwright==1.66.1
+cryptography==51.0.1
+openpyxl==3.1.5

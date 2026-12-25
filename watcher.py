@@ -17,7 +17,7 @@ from datetime import datetime, timedelta
 
 import places
 from config import Config, now
-from sites import SiteBlocked, SiteError, Status, Trip
+from sites import SiteBlocked, SiteError, Status, Trip, memory
 from storage import DB, Watch
 
 log = logging.getLogger("kuzatuv")
@@ -49,14 +49,20 @@ class Site:
     error: SiteError | None = None
     last_call: float = 0
     took: float = 0       # bitta murojaat o'rtacha necha soniya olyapti (kuchsiz serverda uzayadi)
+    turn: int = 0         # nechanchi navbat: uchtadan ikkitasi navbatsiz (Pro) qidiruvlarniki
     slow: float = 1       # sayt bloklasa, shuncha marta sekinlashamiz; bir soat tinch o'tsa, qaytadan tezlashamiz
     slow_at: float = 0
 
 
+def matching(w: Watch, st: Status) -> list[tuple]:
+    """Poyezddagi mos vagonlar: (vagon turi, shu kuzatuvga mos bo'sh joylar soni)."""
+    return [(c, c.count(w.berths)) for c in st.trip.classes if not w.classes or c.name in w.classes]
+
+
 def free_for(w: Watch, st: Status) -> int:
-    """Shu kuzatuv uchun mos bo'sh joylar (poyezdda vagon turi filtri hisobga olinadi)."""
-    if st.trip.mode == "train" and w.classes:
-        return sum(c.free for c in st.trip.classes if c.name in w.classes)
+    """Shu kuzatuv uchun mos bo'sh joylar (poyezdda vagon turi va pastki-yuqori filtri hisobga olinadi)."""
+    if st.trip.mode == "train" and st.trip.classes and (w.classes or w.berths):
+        return sum(n for _, n in matching(w, st))
     return st.free
 
 
@@ -71,8 +77,8 @@ def route(w: Watch, mode: str) -> tuple[str, str]:
 
 
 class Watcher:
-    def __init__(self, cfg: Config, db: DB, bus, rail, tell):
-        self.cfg, self.db, self.tell = cfg, db, tell
+    def __init__(self, cfg: Config, db: DB, bus, rail, tell, booker=None):
+        self.cfg, self.db, self.tell, self.booker = cfg, db, tell, booker
         self.sites = {"bus": Site("bus", bus, cfg.bus_every, cfg.gap * 0.75),
                       "train": Site("train", rail, cfg.rail_every, cfg.gap * 1.5)}
         self.hot: dict[tuple, tuple[float, Trip]] = {}      # (ish, reys) -> (qachon, reys): tez tekshiriladiganlar
@@ -110,12 +116,23 @@ class Watcher:
     def _watchers(self, mode: str, job: tuple) -> list[Watch]:
         return [w for w in self._active() if mode in w.modes and route(w, mode) == job[:2]]
 
-    def cycle(self, mode: str, watches: list[Watch] | None = None) -> float:
-        """Har bir kun amalda necha soniyada bir tekshiriladi (kunlar ko'paysa, uzayadi)."""
-        site, jobs = self.sites[mode], self.jobs(mode, watches)
+    def _first(self, mode: str) -> dict[tuple, list[str]]:
+        """Navbatsiz tekshiriladigan ishlar (Pro xizmati)."""
+        return self.jobs(mode, [w for w in self._active() if self.db.can(w.user_id, "fast")])
+
+    def cycle(self, mode: str, watches: list[Watch] | None = None, fast: bool = False) -> float:
+        """Har bir kun amalda necha soniyada bir tekshiriladi (qidiruvlar ko'paysa, uzayadi). `fast`: navbatsizlar uchun."""
+        site = self.sites[mode]
         one = site.gap * site.slow * 1.05 + (site.took or (1.5 if mode == "train" else 3))
-        calls = len(jobs) if mode == "train" else sum(-(-len(d) // 3) for d in jobs.values())
-        return max(site.every * site.slow, calls * one)
+        calls = lambda jobs: len(jobs) if mode == "train" else sum(-(-len(d) // 3) for d in jobs.values())
+        n = calls(self.jobs(mode, watches))
+        if fast:
+            n = min(n, 1.5 * calls(self._first(mode)))
+        return max(site.every * site.slow, n * one)
+
+    def pace(self, w: Watch) -> float:
+        """Shu kuzatuv necha soniyada bir tekshirilib turibdi."""
+        return max(self.cycle(mode, fast=self.db.can(w.user_id, "fast")) for mode in w.modes)
 
     # ------------------------------------------------------------ saytga murojaat
 
@@ -170,8 +187,11 @@ class Watcher:
                 if quiet:                                          # hozirgina ekranda ko'rsatildi
                     s.state, s.acked = "yes", 1
                 elif s.state != "yes":
-                    s.msg_id, s.text = await self.tell.alert(w, st, 1)
-                    s.state, s.acked, s.alerts, s.alert_at = "yes", 0, 1, ts
+                    booking = bool(self.booker) and self.booker.offer(w, st)      # Pro: bron xabardan ham oldin boshlanadi
+                    s.msg_id, s.text = await self.tell.alert(w, st, 1, booking)
+                    s.state, s.acked, s.alerts, s.alert_at, s.since = "yes", int(booking), 1, ts, ts
+                elif self.booker and self.booker.retry(w, st):     # bron sayt javob bermagani uchun o'xshamagan edi, joy hali bor
+                    return
                 elif (not s.acked and s.alerts < MAX_ALERTS and ts - s.alert_at >= self.cfg.remind
                       and self.db.waiting(w.id) <= MAX_REMIND):
                     old = s.msg_id
@@ -180,6 +200,8 @@ class Watcher:
                     await self.tell.delete(w.user_id, old)
                 else:
                     return
+            elif self._ours(w):
+                return
             else:
                 get_ready = st.held >= w.need and not quiet and ts - s.held_at > HELD_EVERY
                 if s.state != "yes" and not get_ready:
@@ -192,6 +214,11 @@ class Watcher:
                     await self.tell.held(w, st)
                     s.held_at = ts
             self.db.save_seen(s)
+
+    def _ours(self, w: Watch) -> bool:
+        """Joyni hozir botning o'zi band qilyapti: "joy ketdi" deb adashtirmaymiz, natijani bron xabari aytadi. O'xshamasa, holatni
+        keyingi tekshiruv to'g'rilaydi."""
+        return bool(self.booker) and w.id in self.booker.busy
 
     async def dispatch(self, mode: str, job: tuple, st: Status) -> None:
         needs = []
@@ -216,7 +243,7 @@ class Watcher:
         """Reys ro'yxatdan butunlay yo'qolgan bo'lsa, eski xabarni "ketdi" deb belgilaymiz."""
         for w in self._watchers(mode, job):
             for s in self.db.seen_open(w.id, mode):
-                if s.date in dates and (s.date, s.key) not in keys:
+                if s.date in dates and (s.date, s.key) not in keys and not self._ours(w):
                     if s.msg_id:
                         await self.tell.gone(w, s)
                     s.state, s.msg_id, s.acked = "no", None, 0
@@ -291,6 +318,10 @@ class Watcher:
         queue = [(site.next.get(k, 0), 0, k) for k in jobs]
         if mode == "bus":
             queue += [(due, 1, k) for k, (due, _) in self.hot.items()]
+        if ready := [x for x in queue if x[0] <= clock]:
+            site.turn += 1                      # har uchinchi navbat hammaniki: bepul qidiruvlar ham to'xtab qolmaydi
+            first = self._first(mode) if site.turn % 3 else {}
+            queue = [x for x in ready if (x[2][0] if x[1] else x[2]) in first] or ready
         due, is_hot, key = min(queue, key=lambda x: x[0])
         if due > clock:
             return max(0.1, due - clock)
@@ -336,6 +367,8 @@ class Watcher:
             try:
                 parts = [f"{s.client.title} {s.checks} marta, oxirgisi {s.last_ok:%H:%M:%S}"
                          + (f", hozir xato: {s.error}" if s.fails else "") for s in self.sites.values() if s.last_ok]
+                if self.cfg.light:
+                    parts.append("xotira {}/{} MB".format(*memory(self.cfg.memory)))
                 if parts:
                     log.info("Ishlayapti: %s", "; ".join(parts))
                 today = now().date().isoformat()
@@ -396,6 +429,10 @@ class Watcher:
                 await self.deliver(w, st, quiet=True)
                 if st.trip.mode == "bus":
                     self._plan_hot(route(w, "bus"), st, w.need)
+
+    def find(self, w: Watch, mode: str, date: str, key: str) -> Status | None:
+        """Oxirgi tekshiruvda ko'ringan aynan shu reys."""
+        return next((st for st in self.known(w) if (st.trip.mode, st.trip.date, st.trip.key) == (mode, date, key)), None)
 
     def known(self, w: Watch) -> list[Status]:
         """Oxirgi tekshiruvlardan ma'lum bo'lgan natijalar."""

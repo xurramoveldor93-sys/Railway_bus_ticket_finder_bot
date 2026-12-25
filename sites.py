@@ -5,19 +5,21 @@ sayt ichida sahifadan sahifaga o'tadi va sahifaning o'zi so'ragan javobni o'qiyd
   * avtoticket.uz  — reyslar sahifasi va reysning joylar xaritasi.
     (Sayt API'si begona dasturlarga yopiq: "origin is not allowed", shuning uchun uni chetlab o'tmaymiz.)
   * eticket.uzrailpass.uz — saytning tashqi havolalar uchun sahifasi (/pages/controller): qidiruvni saytning o'zi bajaradi.
-Bot hech narsa band qilmaydi, tizimga kirmaydi va to'lov qilmaydi, faqat ko'radi.
+Bu fayl faqat o'qiydi. Joyni band qilish (Pro) alohida: booking.py.
 """
 from __future__ import annotations
 
 import asyncio
 import json
 import logging
+import os
 import subprocess
 import sys
 import time
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from datetime import datetime
+from pathlib import Path
 from urllib.parse import urlencode
 
 from playwright.async_api import Error as PlaywrightError
@@ -53,8 +55,19 @@ class SeatClass:
     name: str        # Plaskart, Kupe, SV, O'tirish joyi, Umumiy
     free: int
     price: int | None
-    down: int = 0    # pastki joylar
-    up: int = 0      # yuqori joylar
+    down: int = 0          # pastki joylar
+    up: int = 0            # yuqori joylar
+    side_down: int = 0     # yon pastki (plaskartda yo'lak yonidagi)
+    side_up: int = 0       # yon yuqori
+
+    def count(self, berths: list[str]) -> int:
+        """Tanlangan joy turlaridan nechta bo'sh. O'tirish joyida pastki-yuqori bo'lmaydi: u yerda hammasi hisoblanadi."""
+        if not berths or not any(getattr(self, b) for b in BERTHS):
+            return self.free
+        return sum(getattr(self, b) for b in berths)
+
+
+BERTHS = ("down", "up", "side_down", "side_up")
 
 
 @dataclass(frozen=True)
@@ -95,9 +108,71 @@ LIGHT_ARGS = ["--disable-gpu", "--in-process-gpu", "--renderer-process-limit=1",
               "MAP www.googletagmanager.com ~NOTFOUND"]
 
 
-# Brauzer uzoq ishlasa, xotirasi asta-sekin shishadi (Playwright har bir so'rovni sahifa yopilguncha saqlaydi).
+# Brauzer uzoq ishlasa, xotirasi asta-sekin shishadi. 512 MB li serverda u 30-45 daqiqada chegaraga yetib, server butun botni
+# o'chirib yoqardi. Shuning uchun brauzerni o'zimiz, chegaradan oldin yangilaymiz: bu 5-10 soniya oladi va bot to'xtamaydi.
 REUSE = 100               # shuncha murojaatdan keyin sahifa yangisiga almashadi
-FRESH = 6 * 3600          # va shuncha soniyada bir marta brauzerning o'zi qaytadan ochiladi
+FRESH = 6 * 3600          # shuncha soniyada bir marta brauzerning o'zi qaytadan ochiladi
+FRESH_LIGHT = 20 * 60     # kichik serverda tez-tez
+CROWDED, FULL = 0.62, 0.78     # xotira shu ulushdan oshsa: ortiqcha sahifalar yopiladi / brauzer yangilanadi
+SPARE = 5 * 60            # hisobga kirish muddati tugashiga shuncha qolsa, qayta kiramiz
+CALM = 180                # yangi ochilgan brauzer kamida shuncha soniya ishlaydi (yangilash takrorlanaverib ketmasin)
+
+
+def memory(default_mb: int = 0) -> tuple[int, int]:
+    """Server ichida band xotira va chegarasi, MB. Bilib bo'lmasa, (0, chegara)."""
+    def read(path: str) -> int:
+        try:
+            text = Path(path).read_text().strip()
+            return int(text) if text.isdigit() else 0
+        except OSError:
+            return 0
+
+    def cache(path: str, key: str) -> int:              # diskdan o'qilgan fayllar keshi: kerak bo'lsa, tizim o'zi bo'shatadi
+        try:
+            return next((int(x.split()[1]) for x in Path(path).read_text().splitlines() if x.startswith(key + " ")), 0)
+        except (OSError, ValueError, IndexError):
+            return 0
+
+    if used := read("/sys/fs/cgroup/memory.current"):
+        used, limit = used - cache("/sys/fs/cgroup/memory.stat", "inactive_file"), read("/sys/fs/cgroup/memory.max")
+    elif used := read("/sys/fs/cgroup/memory/memory.usage_in_bytes"):
+        used -= cache("/sys/fs/cgroup/memory/memory.stat", "total_inactive_file")
+        limit = read("/sys/fs/cgroup/memory/memory.limit_in_bytes")
+    else:
+        used, limit = _all_processes(), 0
+    limit_mb = limit >> 20
+    if default_mb and not 0 < limit_mb <= default_mb:   # tizim chegarani aytmadi (yoki butun serverniki)
+        limit_mb = default_mb
+    return max(0, used) >> 20, limit_mb
+
+
+def _processes():
+    try:
+        yield from (p for p in Path("/proc").iterdir() if p.name.isdigit())
+    except OSError:
+        return
+
+
+def _all_processes() -> int:
+    total = 0
+    for p in _processes():
+        try:
+            total += next(int(x.split()[1]) for x in (p / "smaps_rollup").read_text().splitlines() if x.startswith("Pss:")) << 10
+        except (OSError, ValueError, IndexError, StopIteration):
+            pass
+    return total
+
+
+def _step_back() -> None:
+    """Kuchsiz serverda brauzer protsessorni to'liq egallasa, bot javob berolmay qoladi: brauzer navbatda orqaroqda tursin."""
+    if not sys.platform.startswith("linux"):
+        return
+    for p in _processes():
+        try:
+            if b"--headless" in (p / "cmdline").read_bytes() and os.getpriority(os.PRIO_PROCESS, int(p.name)) < 10:
+                os.setpriority(os.PRIO_PROCESS, int(p.name), 10)
+        except (OSError, ValueError):
+            pass
 
 
 @dataclass
@@ -110,8 +185,8 @@ class Tab:
 class Browser:
     """Bitta ko'rinmas brauzer, har bir sayt uchun alohida sahifa."""
 
-    def __init__(self, choice: str = "auto", light: bool = False):
-        self.choice, self.light = choice, light
+    def __init__(self, choice: str = "auto", light: bool = False, limit: int = 0, window: bool = False):
+        self.choice, self.light, self.limit, self.window = choice, light, limit, window
         self.patience = 90 if light else 30                   # kuchsiz protsessorda sahifa sekin ochiladi
         self._turn = asyncio.Semaphore(1 if light else 2)     # va bir vaqtda faqat bitta sahifa ishlaydi
         self._pw = None
@@ -120,7 +195,26 @@ class Browser:
         self._opened = 0.0        # brauzer qachon ochilgan
         self._active = 0          # hozir nechta murojaat ketyapti
         self._lock = asyncio.Lock()
+        self._kept: dict[str, tuple[dict, str, float]] = {}      # hisobga kirilgan sahifalar: brauzer yangilansa ham qayta kirilmaydi
         self.name = ""
+
+    async def remember(self, name: str, origin: str, session: tuple[str, ...] = (), until: float = 0) -> None:
+        """Kirilgan hisobni `until` gacha eslab qoladi (0 = muddati noma'lum). Faqat shu dastur xotirasida, diskka yozilmaydi."""
+        tab = self._pages[name]
+        values = await tab.page.evaluate("(keys) => Object.fromEntries(keys.map((k) => [k, sessionStorage.getItem(k)])"
+                                         ".filter(([, v]) => v !== null))", list(session))
+        script = (f"if (location.origin === {json.dumps(origin)}) for (const [k, v] of Object.entries({json.dumps(values)})) "
+                  "if (sessionStorage.getItem(k) === null) sessionStorage.setItem(k, v);")
+        self._kept[name] = (await tab.context.storage_state(), script, until or float("inf"))
+
+    def knows(self, name: str) -> bool:
+        """Kirish eslab qolinganmi. Tugashiga oz qolgani yaramaydi: bron o'rtasida uzilib qolmasin."""
+        if name in self._kept and self._kept[name][2] < time.time() + SPARE:
+            self.forget(name)
+        return name in self._kept
+
+    def forget(self, name: str) -> None:
+        self._kept.pop(name, None)
 
     def _channels(self) -> list[str | None]:
         if self.choice != "auto":
@@ -135,10 +229,12 @@ class Browser:
                 try:
                     self._pw = self._pw or await async_playwright().start()
                     browser = await self._pw.chromium.launch(
-                        channel=channel, headless=True,
+                        channel=channel, headless=not self.window, slow_mo=250 if self.window else 0,
                         args=["--blink-settings=imagesEnabled=false", *(LIGHT_ARGS if self.light else [])])
                     self.name = channel or "chromium"
                     log.info("Brauzer ishga tushdi: %s %s", self.name, browser.version)
+                    if self.light:
+                        _step_back()
                     return browser
                 except Exception as e:           # Playwright yordamchisi o'chib qolsa, xatosi har xil bo'ladi
                     errors.append(f"{channel or 'chromium'}: {(str(e) or repr(e)).splitlines()[0]}")
@@ -167,7 +263,8 @@ class Browser:
         async with self._turn:
             self._active += 1
             try:
-                if self._active == 1 and self._browser and time.monotonic() - self._opened > FRESH:
+                if self._active == 1 and self._browser and (why := self._stale()):
+                    log.info("Brauzer yangilanyapti: %s", why)
                     await self.close()
                 yield
             except SiteError:
@@ -192,6 +289,24 @@ class Browser:
             finally:
                 self._active -= 1
 
+    def _stale(self) -> str:
+        """Brauzerni yangilash vaqti kelgan bo'lsa, sababi."""
+        lived = time.monotonic() - self._opened
+        used, limit = memory(self.limit) if self.light else (0, 0)
+        # tizim xotirani ko'rsatmasa, ehtiyot uchun ikki baravar tez-tez yangilaymiz
+        if lived > (FRESH if not self.light else FRESH_LIGHT if used else FRESH_LIGHT / 2):
+            return f"{lived / 60:.0f} daqiqa ishladi, xotira {used}/{limit} MB"
+        return f"xotira {used}/{limit} MB" if limit and lived > CALM and used > limit * FULL else ""
+
+    async def _make_room(self, name: str) -> None:
+        """Xotira tor: hozir kerak bo'lmagan sahifalarni yopamiz (ular keyin o'zi qaytadan ochiladi)."""
+        if not self.light:
+            return
+        used, limit = memory(self.limit)
+        if limit and used > limit * CROWDED:
+            for other in [n for n in self._pages if n != name]:
+                await self._close(self._pages.pop(other).context)
+
     async def page(self, name: str):
         async with self._lock:
             if self._browser is None or not self._browser.is_connected():
@@ -203,7 +318,11 @@ class Browser:
                 return tab.page
             if tab:
                 await self._close(tab.context)
-            context = await self._browser.new_context(locale="uz-UZ", timezone_id="Asia/Tashkent")
+            await self._make_room(name)
+            state, script, _ = self._kept[name] if self.knows(name) else (None, "", 0)
+            context = await self._browser.new_context(locale="uz-UZ", timezone_id="Asia/Tashkent", storage_state=state)
+            if script:
+                await context.add_init_script(script)
             page = await context.new_page()
             page.set_default_timeout(self.patience * 1000)
             self._pages[name] = Tab(context, page)
@@ -369,10 +488,10 @@ def parse_trains(trains: list[dict], base: str, frm: str, to: str) -> list[Trip]
         for c in t.get("cars") or []:
             prices = [x["tariff"] for x in c.get("tariffs") or [] if x.get("tariff")]
             d = c.get("seatDetail") or {}
-            down, up = d.get("down", 0) + d.get("lateralDn", 0), d.get("up", 0) + d.get("lateralUp", 0)
+            down, up, side_down, side_up = (int(d.get(k) or 0) for k in ("down", "up", "lateralDn", "lateralUp"))
             classes.append(SeatClass(
                 name=class_name(str(c.get("type") or "?")), free=int(c.get("freeSeats") or 0),
-                price=int(min(prices)) if prices else None, down=down, up=up))
+                price=int(min(prices)) if prices else None, down=down, up=up, side_down=side_down, side_up=side_up))
         brand = str(t.get("brand") or "")
         brand, number = BRANDS.get(brand.lower(), brand), str(t["number"])
         arrive = t.get("arrivalDate")

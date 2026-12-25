@@ -1,5 +1,11 @@
-"""Barcha matnlar uch tilda: o'zbek, rus, ingliz. Yangi matn qo'shsangiz, uchalasini ham yozing."""
+"""Barcha matnlar uch tilda: o'zbek, rus, ingliz. Yangi matn qo'shsangiz, uchalasini ham yozing.
+
+Pro va bron matnlari i18n_pro.py da, tarif, to'lov va admin paneli i18n_admin.py da, yo'riqnoma i18n_guide.py da.
+"""
 from __future__ import annotations
+
+from i18n_admin import ADMIN_T
+from i18n_pro import PRO
 
 LANGS = {"uz": "🇺🇿 O'zbekcha", "ru": "🇷🇺 Русский", "en": "🇬🇧 English"}
 ORDER = list(LANGS)
@@ -14,116 +20,36 @@ T: dict[str, tuple[str, str, str]] = {
     "menu_help": ("📖 Yo'riqnoma", "📖 Инструкция", "📖 Guide"),
     "menu_admin": ("👑 Admin", "👑 Админ", "👑 Admin"),
     "cmd_status": ("⚙️ Bot holati", "⚙️ Состояние бота", "⚙️ Bot status"),
-    "hello": ("👋 Assalomu alaykum! Poyezd va avtobuslarda bo'sh joyni kuzataman: joy chiqishi bilan shu yerga yozaman.\n\n"
-              "🔎 Chipta qidirish uchun istalgan payt pastdagi menyudan «🎫 Chipta qidirish» tugmasini bosing.\n"
-              "📖 Qanday ishlatish «📖 Yo'riqnoma» tugmasida yozilgan.",
-              "👋 Здравствуйте! Я слежу за местами в поездах и автобусах: как только место появится, сразу напишу сюда.\n\n"
-              "🔎 Чтобы найти билет, в любой момент нажмите «🎫 Найти билет» в меню внизу.\n"
-              "📖 Как пользоваться ботом, написано в «📖 Инструкция».",
-              "👋 Hello! I watch for free seats on trains and buses and message you here as soon as one appears.\n\n"
-              "🔎 To look for a ticket, tap “🎫 Find a ticket” in the menu below at any time.\n"
-              "📖 “📖 Guide” explains how to use the bot."),
+    "hello": ("👋 <b>Assalomu alaykum!</b>\n\nMen poyezd va avtobus chiptalarini kuzataman. Joy chiqishi bilan sizga yozaman, saytni qayta-qayta "
+              "yangilab o'tirishingiz shart emas.\n\n🎫 Boshlash uchun «Chipta qidirish» ni bosing\n📖 Qanday ishlashi «Yo'riqnoma» da\n"
+              "✍️ Savol bo'lsa, «Adminga yozish»",
+              "👋 <b>Здравствуйте!</b>\n\nЯ слежу за билетами на поезда и автобусы. Как только появится место, напишу вам, и не нужно без конца обновлять "
+              "сайт.\n\n🎫 Чтобы начать, нажмите «Найти билет»\n📖 Как это работает — в «Инструкция»\n✍️ Есть вопрос? «Написать админу»",
+              "👋 <b>Hello!</b>\n\nI watch train and bus tickets. As soon as a seat appears, I message you, so there is no need to keep refreshing the "
+              "site.\n\n🎫 To start, tap “Find a ticket”\n📖 How it works: “Guide”\n✍️ Questions? “Contact admin”"),
+    "use_menu": ("Tushunmadim 🤔 Pastdagi menyudan foydalaning yoki avtoticket.uz dagi reyslar havolasini yuboring.\nSavolingiz bo'lsa: «✍️ Adminga yozish».",
+                 "Не понял 🤔 Пользуйтесь меню ниже или пришлите ссылку на рейсы с avtoticket.uz.\nЕсли есть вопрос: «✍️ Написать админу».",
+                 "I didn't get that 🤔 Use the menu below or send a trips link from avtoticket.uz.\nIf you have a question: “✍️ Contact admin”."),
     "ready": ("Tayyor! Chipta qidirish uchun pastdagi menyudan «🎫 Chipta qidirish» ni bosing 👇",
               "Готово! Чтобы найти билет, нажмите «🎫 Найти билет» в меню внизу 👇",
               "All set! To look for a ticket, tap “🎫 Find a ticket” in the menu below 👇"),
-    "use_menu": ("Tushunmadim. Pastdagi menyudan foydalaning yoki avtoticket.uz dagi reyslar havolasini yuboring.",
-                 "Не понял. Пользуйтесь меню ниже или пришлите ссылку на рейсы с avtoticket.uz.",
-                 "I didn't get that. Use the menu below or send a trips link from avtoticket.uz."),
-    "stale": ("Bu tugma eskirgan. «🎫 Chipta qidirish» dan qayta boshlang.",
-              "Эта кнопка устарела. Начните заново: «🎫 Найти билет».",
-              "This button is out of date. Start again with “🎫 Find a ticket”."),
-    # --- kirish paroli
+    "news": ("✨ <b>Bot yangilandi</b>\n\n⚡️ Avto-bron: joy chiqqan zahoti bot uni o'zi band qiladi (Pro)\n🛏 Poyezdda pastki yoki yuqori joyni tanlash\n"
+             "🎓 Talabalarga 50% chegirma bo'limi\n✍️ Administratorga savol yozish\n\nQidiruvlaringiz joyida, davom etyapti. Pastdagi menyu yangilandi 👇",
+             "✨ <b>Бот обновился</b>\n\n⚡️ Автобронь: бот сам бронирует место, как только оно появится (Pro)\n🛏 Выбор нижней или верхней полки в поезде\n"
+             "🎓 Раздел о студенческой скидке 50%\n✍️ Вопрос администратору\n\nВаши поиски на месте и продолжаются. Меню внизу обновилось 👇",
+             "✨ <b>The bot has been updated</b>\n\n⚡️ Auto-booking: the bot reserves the seat the moment it appears (Pro)\n🛏 Choosing a lower or upper berth on trains\n"
+             "🎓 A section on the 50% student discount\n✍️ Questions to the administrator\n\nYour searches are in place and still running. The menu below is new 👇"),
+    "stale": ("Bu tugma eskirgan. Pastdagi menyudan qayta boshlang.", "Эта кнопка устарела. Начните заново из меню внизу.",
+              "This button is out of date. Start again from the menu below."),
+    # --- kirish
     "not_ready": ("Bot hali sozlanmagan. Bot egasi kompyuter oynasidagi havola orqali kirishi kerak.",
                   "Бот ещё не настроен. Владелец должен войти по ссылке из окна на компьютере.",
                   "The bot is not set up yet. Its owner has to open the link shown in the window on the computer."),
-    "ask_pass": ("🔐 Botdan foydalanish uchun parolni yozib yuboring.\n\nParolingiz yo'qmi? Administratorga so'rov yuboring 👇",
-                 "🔐 Чтобы пользоваться ботом, напишите пароль.\n\nНет пароля? Отправьте запрос администратору 👇",
-                 "🔐 Type the password to use the bot.\n\nNo password? Send a request to the administrator 👇"),
-    "b_write": ("✍️ Administratorga yozish", "✍️ Написать администратору", "✍️ Write to the administrator"),
-    "b_to_pass": ("🔐 Parolni yozaman", "🔐 Введу пароль", "🔐 I'll type the password"),
-    "ask_text": ("✍️ <b>Administratorga so'rov</b>\nIsmingizni va bot nima uchun kerakligini bitta xabarda yozib yuboring.",
-                 "✍️ <b>Запрос администратору</b>\nНапишите одним сообщением, как вас зовут и зачем вам бот.",
-                 "✍️ <b>Request to the administrator</b>\nWrite your name and why you need the bot in one message."),
-    "ask_only": ("So'rovni matn qilib yozing.", "Напишите запрос текстом.", "Please write the request as text."),
-    "ask_sent": ("✅ So'rovingiz administratorga yuborildi. Javobini shu yerga yozaman.\n\nParolni bilib olsangiz, kutmasdan "
-                 "yozib yuborishingiz mumkin.",
-                 "✅ Запрос отправлен администратору. Ответ придёт сюда.\n\nЕсли узнаете пароль, можно не ждать, а просто "
-                 "написать его.",
-                 "✅ Your request was sent to the administrator. The answer will come here.\n\nIf you get the password, you can "
-                 "type it without waiting."),
-    "ask_wait": ("⏳ So'rovingiz administratorda, javobini kuting.\nParolni bilsangiz, yozib yuboring.",
-                 "⏳ Ваш запрос у администратора, дождитесь ответа.\nЕсли знаете пароль, напишите его.",
-                 "⏳ The administrator has your request, please wait for the answer.\nIf you know the password, type it."),
-    "ask_limit": ("Bugun boshqa so'rov yuborib bo'lmaydi. Ertaga yozing yoki parolni kiriting.",
-                  "Сегодня больше нельзя отправить запрос. Напишите завтра или введите пароль.",
-                  "You can't send more requests today. Try tomorrow or type the password."),
-    "ask_ok": ("✅ Administrator ruxsat berdi, bot siz uchun ochildi.", "✅ Администратор разрешил доступ, бот для вас открыт.",
-               "✅ The administrator let you in, the bot is open for you."),
-    "ask_no": ("❌ Administrator so'rovingizni rad etdi.", "❌ Администратор отклонил ваш запрос.",
-               "❌ The administrator declined your request."),
-    "bad_pass": ("❌ Parol noto'g'ri. Yana {n} marta urinish mumkin.", "❌ Неверный пароль. Осталось попыток: {n}.",
-                 "❌ Wrong password. Attempts left: {n}."),
-    "lock_pass": ("⛔️ Parol {k} marta noto'g'ri yozildi. Soat {t} dan keyin qayta urinib ko'ring.",
-                  "⛔️ Пароль введён неверно {k} раз. Попробуйте снова после {t}.",
-                  "⛔️ The password was wrong {k} times. Try again after {t}."),
-    "bad_wait": ("⏳ So'rovingiz administratorda, javobini kuting.\nBu parol emas. Yana {n} marta urinish mumkin.",
-                 "⏳ Ваш запрос у администратора, дождитесь ответа.\nЭто не пароль. Осталось попыток: {n}.",
-                 "⏳ The administrator has your request, please wait.\nThat is not the password. Attempts left: {n}."),
-    "good_pass": ("✅ Parol to'g'ri, bot siz uchun ochildi. Boshqa so'ralmaydi.",
-                  "✅ Пароль верный, бот для вас открыт. Больше вводить его не нужно.",
-                  "✅ Correct password, the bot is open for you. You won't be asked again."),
-    "no_access": ("Bot siz uchun hali ochilmagan: parolni yozing yoki administratorga yozing",
-                  "Бот для вас ещё закрыт: введите пароль или напишите администратору",
-                  "The bot is not open for you yet: type the password or write to the administrator"),
-    "kicked": ("🚫 Administrator ruxsatingizni yopdi.", "🚫 Администратор закрыл вам доступ.",
-               "🚫 The administrator has removed your access."),
-    "back_in": ("✅ Sizga yana ruxsat berildi.", "✅ Вам снова открыт доступ.", "✅ Your access is back."),
     # --- admin
-    "adm": ("👑 <b>Admin bo'limi</b>\n\n🔑 Kirish paroli: <code>{p}</code>\n📨 Kutayotgan so'rovlar: {r} ta\n👥 Foydalanuvchilar: {n} ta\n"
-            "🔔 Faol qidiruvlar: {w} ta\n\n"
-            "Yangi odam parolni bir marta yozadi yoki sizga so'rov yuboradi va siz ruxsat berasiz. Shundan keyin bot unga ochiq "
-            "turadi. Parolni almashtirsangiz, oldin kirganlar qoladi.",
-            "👑 <b>Раздел администратора</b>\n\n🔑 Пароль для входа: <code>{p}</code>\n📨 Запросов в ожидании: {r}\n👥 Пользователей: {n}\n"
-            "🔔 Активных поисков: {w}\n\n"
-            "Новый человек один раз пишет пароль или отправляет вам запрос, а вы его разрешаете. После этого бот для него открыт. "
-            "Если сменить пароль, те, кто уже вошёл, останутся.",
-            "👑 <b>Admin</b>\n\n🔑 Entry password: <code>{p}</code>\n📨 Waiting requests: {r}\n👥 Users: {n}\n"
-            "🔔 Active searches: {w}\n\n"
-            "A new person types the password once, or sends you a request and you allow it. After that the bot stays open for "
-            "them. If you change the password, people who are already in keep their access."),
-    "b_asks": ("📨 So'rovlar ({n})", "📨 Запросы ({n})", "📨 Requests ({n})"),
-    "req": ("📨 <b>Botga kirish so'rovi</b>\n👤 {name}\n\n<blockquote>{text}</blockquote>",
-            "📨 <b>Запрос на доступ к боту</b>\n👤 {name}\n\n<blockquote>{text}</blockquote>",
-            "📨 <b>Request for access</b>\n👤 {name}\n\n<blockquote>{text}</blockquote>"),
-    "b_yes": ("✅ Ruxsat berish", "✅ Разрешить", "✅ Allow"),
     "b_deny": ("❌ Rad etish", "❌ Отклонить", "❌ Decline"),
-    "req_yes": ("✅ Ruxsat berildi", "✅ Доступ разрешён", "✅ Access granted"),
-    "req_deny": ("❌ Rad etildi", "❌ Отклонено", "❌ Declined"),
-    "req_pass": ("🔑 O'zi parol bilan kirdi", "🔑 Вошёл сам, по паролю", "🔑 Got in with the password"),
-    "req_done": ("Bu so'rovga javob berilgan", "На этот запрос уже ответили", "This request has already been answered"),
     "adm_only": ("Bu bo'lim faqat admin uchun", "Этот раздел только для администратора", "This section is for the admin only"),
-    "b_pass": ("🔑 Parolni almashtirish", "🔑 Сменить пароль", "🔑 Change the password"),
     "b_users": ("👥 Foydalanuvchilar", "👥 Пользователи", "👥 Users"),
-    "b_random": ("🎲 Bot o'zi tanlasin", "🎲 Пусть выберет бот", "🎲 Let the bot choose"),
-    "b_kick": ("🚫 Ruxsatini yopish", "🚫 Закрыть доступ", "🚫 Remove access"),
-    "b_let": ("✅ Qayta ruxsat berish", "✅ Вернуть доступ", "✅ Give access back"),
-    "pass_ask": ("🔑 Yangi parolni yozib yuboring: 4 dan 32 belgigacha, bo'sh joysiz.",
-                 "🔑 Напишите новый пароль: от 4 до 32 символов, без пробелов.",
-                 "🔑 Type the new password: 4 to 32 characters, no spaces."),
-    "pass_bad": ("Parol 4 dan 32 belgigacha va bo'sh joysiz bo'lishi kerak. Qayta yozing.",
-                 "Пароль должен быть от 4 до 32 символов и без пробелов. Напишите ещё раз.",
-                 "The password must be 4 to 32 characters with no spaces. Type it again."),
-    "pass_easy": ("Bu parolni osongina topish mumkin. Boshqasini yozing.", "Такой пароль легко угадать. Напишите другой.",
-                  "That password is easy to guess. Type another one."),
-    "pass_new": ("✅ Parol almashtirildi", "✅ Пароль изменён", "✅ Password changed"),
-    "joined": ("👤 {name} parolni kiritib, botga kirdi.", "👤 {name}: вход по паролю.", "👤 {name} joined with the password."),
-    "users": ("👥 <b>Foydalanuvchilar</b>\n👇 Batafsil ko'rish uchun ismni bosing", "👥 <b>Пользователи</b>\n👇 Нажмите на имя, чтобы посмотреть",
-              "👥 <b>Users</b>\n👇 Tap a name for details"),
     "users_none": ("👥 Hozircha sizdan boshqa hech kim yo'q.", "👥 Пока, кроме вас, никого нет.", "👥 Nobody but you so far."),
-    "user": ("👤 <b>{name}</b>\n\nKirgan: {d}\nQidiruvlari: {n} ta\nHolati: {s}", "👤 <b>{name}</b>\n\nВошёл: {d}\nПоисков: {n}\nСтатус: {s}",
-             "👤 <b>{name}</b>\n\nJoined: {d}\nSearches: {n}\nStatus: {s}"),
-    "user_on": ("✅ ruxsat bor", "✅ доступ открыт", "✅ has access"),
-    "user_off": ("🚫 ruxsati yopilgan", "🚫 доступ закрыт", "🚫 access removed"),
     # --- transport va vagonlar
     "train": ("🚆 Poyezd", "🚆 Поезд", "🚆 Train"),
     "bus": ("🚌 Avtobus", "🚌 Автобус", "🚌 Bus"),
@@ -226,6 +152,8 @@ T: dict[str, tuple[str, str, str]] = {
     "deleted": ("🗑 O'chirildi: {x}", "🗑 Удалено: {x}", "🗑 Deleted: {x}"),
     "paused": ("To'xtatildi", "Приостановлено", "Paused"),
     "resumed": ("Davom etyapti", "Возобновлено", "Resumed"),
+    "check_busy": ("⏳ Oldingi tekshiruv hali tugamadi, natijasi hozir chiqadi.", "⏳ Предыдущая проверка ещё идёт, результат сейчас появится.",
+                   "⏳ The previous check is still running, the result is on its way."),
     "is_paused": ("⏸ To'xtatib qo'yilgan", "⏸ Приостановлен", "⏸ Paused"),
     "is_active": ("🔔 Kuzatilmoqda. Oxirgi tekshiruv natijasi:", "🔔 Слежу. Результат последней проверки:",
                   "🔔 Watching. Latest result:"),
@@ -288,8 +216,6 @@ T: dict[str, tuple[str, str, str]] = {
     "h": ("{h} soat", "{h} ч", "{h} h"),
     "m": ("{m} daqiqa", "{m} мин", "{m} min"),
     "a_car": ("💺 {x}: <b>{n} ta</b>", "💺 {x}: <b>{n}</b>", "💺 {x}: <b>{n}</b>"),
-    "a_low": ("pastki {n}", "нижних {n}", "lower {n}"),
-    "a_up": ("yuqori {n}", "верхних {n}", "upper {n}"),
     "a_free": ("💺 Bo'sh joy: <b>{n} ta</b>", "💺 Свободно мест: <b>{n}</b>", "💺 Free seats: <b>{n}</b>"),
     "a_nums": (" (o'rin: {x})", " (места: {x})", " (seats: {x})"),
     "a_unsure": (" — ro'yxat bo'yicha, xaritada tekshirilmagan", " — по списку, на схеме не проверено",
@@ -308,8 +234,12 @@ T: dict[str, tuple[str, str, str]] = {
     "got_ok": ("Tabriklayman! 🎉", "Поздравляю! 🎉", "Congratulations! 🎉"),
     "got": ("🎉 Oq yo'l! Kuzatuv to'xtatildi: {x}", "🎉 Счастливого пути! Поиск остановлен: {x}", "🎉 Have a good trip! Search stopped: {x}"),
     "b_again": ("▶️ Yana kuzatish", "▶️ Следить дальше", "▶️ Watch again"),
-    "gone": ("❌ <b>Bu joy ketdi</b> ({t})\n<s>{x}</s>\n\nKuzatuv davom etyapti.", "❌ <b>Место уже занято</b> ({t})\n<s>{x}</s>\n\nПродолжаю следить.",
-             "❌ <b>That seat is gone</b> ({t})\n<s>{x}</s>\n\nStill watching."),
+    "gone": ("⌛️ <b>Bu joyni boshqa odam oldi</b>\n{x}\n🕐 {a} da chiqdi, {b} da ketdi ({n} daqiqa turdi)\n\nQidiruv davom etyapti: yangi "
+             "joy chiqsa, yana yozaman.",
+             "⌛️ <b>Это место уже заняли</b>\n{x}\n🕐 Появилось в {a}, ушло в {b} (было {n} мин.)\n\nПоиск продолжается: появится новое "
+             "место, снова напишу.",
+             "⌛️ <b>Someone else took this seat</b>\n{x}\n🕐 Appeared at {a}, gone at {b} (lasted {n} min)\n\nThe search continues: I'll "
+             "message you when a new seat appears."),
     "held": ("⏳ <b>AVTOBUS: tayyor turing</b>\n{x}\n{n} ta joyni kimdir band qilgan, lekin hali to'lamagan. To'lamasa, joy yana "
              "ochiladi. Endi har {s} soniyada tekshiraman.\n\nSaytga oldindan kirib turing: joy bir daqiqa ham turmasligi mumkin.",
              "⏳ <b>АВТОБУС: будьте готовы</b>\n{x}\nКто-то забронировал мест: {n}, но ещё не оплатил. Если не оплатит, место снова "
@@ -325,14 +255,12 @@ T: dict[str, tuple[str, str, str]] = {
     "st_hot": ("Kimdir to'lov qilayotgan avtobus reysi har {n} soniyada tekshiriladi",
                "Автобусный рейс, где кто-то оплачивает место, проверяется каждые {n} секунд",
                "A bus trip where someone is paying for a seat is checked every {n} seconds"),
-    "backup": ("💾 Baza nusxasi: foydalanuvchilar, qidiruvlar va parol. Server qayta yonganda bot shundan tiklanadi.\n\n"
-               "Bu xabarni o'chirmang, qadalganicha qolsin. Hech kimga yubormang.\nOxirgi o'zgarish: {when}",
-               "💾 Копия базы: пользователи, поиски и пароль. После перезапуска сервера бот восстановится из неё.\n\n"
+    "backup": ("💾 Baza nusxasi: foydalanuvchilar, qidiruvlar, to'lovlar va shifrlangan profillar. Server qayta yonganda bot shundan "
+               "tiklanadi.\n\nBu xabarni o'chirmang, qadalganicha qolsin. Hech kimga yubormang.\nOxirgi o'zgarish: {when}",
+               "💾 Копия базы: пользователи, поиски, платежи и зашифрованные профили. После перезапуска сервера бот восстановится из неё.\n\n"
                "Не удаляйте и не открепляйте это сообщение. Никому его не пересылайте.\nПоследнее изменение: {when}",
-               "💾 Database copy: users, searches and the password. The bot restores itself from it after a server restart.\n\n"
-               "Don't delete or unpin this message, and don't forward it to anyone.\nLast change: {when}"),
-    "restarted": ("♻️ Bot qayta ishga tushdi, {n} ta kuzatuv davom etyapti.", "♻️ Бот перезапущен, активных поисков: {n}.",
-                  "♻️ The bot restarted, active searches: {n}."),
+               "💾 Database copy: users, searches, payments and encrypted profiles. The bot restores itself from it after a server "
+               "restart.\n\nDon't delete or unpin this message, and don't forward it to anyone.\nLast change: {when}"),
     "expired": ("⌛️ Kuzatuv tugadi, sana o'tdi: {x}", "⌛️ Поиск завершён, дата прошла: {x}", "⌛️ Search finished, the date has passed: {x}"),
     "down": ("⚠️ {site} hozir tekshirilmayapti: {x}.\nKeyingi urinish soat {t} da. Tiklansa, xabar beraman. Shu orada saytni "
              "o'zingiz ham ko'rib turing.",
@@ -352,111 +280,13 @@ T: dict[str, tuple[str, str, str]] = {
     "x_night": ("poyezd tizimida 02:30–03:00 texnik tanaffus", "в системе поездов технический перерыв 02:30–03:00",
                 "the train system is on its nightly break, 02:30–03:00"),
     "x_map": ("joylar xaritasi bo'sh keldi", "схема мест пришла пустой", "the seat map came back empty"),
-    "x_result": ("qidiruv natijasi chiqmadi", "результат поиска не появился", "the search result did not appear"),
     "x_browser": ("brauzer ochilmadi", "браузер не открылся", "the browser did not open"),
     "x_page": ("sahifa ochilmadi", "страница не открылась", "the page did not open"),
     "x_site": ("sayt xabari: {x}", "сообщение сайта: {x}", "the site says: {x}"),
     "x_pause": ("tanaffus", "пауза", "paused"),
 }
-
-GUIDE = {
-    "uz": """📖 <b>Yo'riqnoma</b>
-
-🎫 <b>Chipta qidirish</b>
-1. Menyudan «🎫 Chipta qidirish» ni bosing.
-2. Transportni tanlang: 🚆 poyezd, 🚌 avtobus yoki ikkalasi.
-3. Qayerdan va qayerga: avval viloyat, keyin tuman.
-4. Poyezd bo'lsa, vagon turini belgilang.
-5. Kunlarni belgilang yoki yozib yuboring: <code>28.12</code> yoki <code>28.12-05.01</code>.
-6. Nechta joy kerakligini tanlang.
-Bo'ldi! Bot saytlarni o'zi tekshirib turadi va joy chiqishi bilan sizga yozadi.
-
-🚨 <b>Signal kelganda</b>
-1. «🎫 Joyni tanlash» ni bosing: aynan o'sha reys ochiladi.
-2. Joyni tanlang, pasport ma'lumotini yozing va to'lang.
-3. Chipta olgan bo'lsangiz, «✅ Chipta oldim» ni bosing: qidiruv to'xtaydi. Bu joy kerak bo'lmasa, «👀 Ko'rdim» ni bosing: qayta eslatmaydi.
-
-⚡️ <b>Oldindan tayyorlab qo'ying</b>
-• eticket.uzrailpass.uz va avtoticket.uz saytlariga kirib qo'ying. Ro'yxatdan o'tmagan bo'lsangiz, hozir o'ting.
-• Pasport ma'lumoti va to'lov kartasi yoningizda bo'lsin: joy bir daqiqada ketib qolishi mumkin.
-
-📋 <b>Boshqa tugmalar</b>
-• «📋 Kuzatuvlarim»: qidiruvlaringiz. Kunlar va reyslarni o'zgartirish, to'xtatib turish, o'chirish shu yerda.
-• «🔄 Hozir tekshirish»: hozirgi natijani ko'rsatadi.
-• «🌐 Til»: tilni almashtirish.
-
-<b>Belgilar</b>
-🟢 joy bor
-🟡 joy bor, lekin siz so'raganidan kam
-⏳ kimdir band qilgan, hali to'lamagan: yana ochilishi mumkin
-🔴 joy yo'q
-
-Bot chiptani o'zi sotib olmaydi, faqat xabar beradi.""",
-    "ru": """📖 <b>Инструкция</b>
-
-🎫 <b>Как искать билет</b>
-1. Нажмите «🎫 Найти билет» в меню.
-2. Выберите транспорт: 🚆 поезд, 🚌 автобус или оба.
-3. Откуда и куда: сначала область, потом район.
-4. Для поезда отметьте тип вагона.
-5. Отметьте дни или напишите их: <code>28.12</code> или <code>28.12-05.01</code>.
-6. Выберите, сколько мест нужно.
-Готово! Бот сам проверяет сайты и напишет вам, как только появится место.
-
-🚨 <b>Когда пришёл сигнал</b>
-1. Нажмите «🎫 Выбрать место»: откроется именно этот рейс.
-2. Выберите место, введите паспортные данные и оплатите.
-3. Если билет куплен, нажмите «✅ Билет куплен»: поиск остановится. Если место не нужно, нажмите «👀 Вижу»: бот больше не напомнит.
-
-⚡️ <b>Подготовьтесь заранее</b>
-• Войдите на сайты eticket.uzrailpass.uz и avtoticket.uz. Если вы там не зарегистрированы, сделайте это сейчас.
-• Держите под рукой паспортные данные и карту для оплаты: место может уйти за минуту.
-
-📋 <b>Другие кнопки</b>
-• «📋 Мои поиски»: ваши поиски. Здесь можно изменить даты и рейсы, поставить на паузу, удалить.
-• «🔄 Проверить сейчас»: показывает, что есть прямо сейчас.
-• «🌐 Язык»: сменить язык.
-
-<b>Значки</b>
-🟢 места есть
-🟡 места есть, но меньше, чем вам нужно
-⏳ кто-то забронировал, но не оплатил: место может снова открыться
-🔴 мест нет
-
-Бот не покупает билет, а только сообщает.""",
-    "en": """📖 <b>Guide</b>
-
-🎫 <b>Finding a ticket</b>
-1. Tap “🎫 Find a ticket” in the menu.
-2. Choose the transport: 🚆 train, 🚌 bus or both.
-3. From and to: first the region, then the district.
-4. For a train, pick the car type.
-5. Pick the days or type them: <code>28.12</code> or <code>28.12-05.01</code>.
-6. Choose how many seats you need.
-That's it! The bot checks the sites by itself and messages you as soon as a seat appears.
-
-🚨 <b>When you get an alert</b>
-1. Tap “🎫 Choose the seat”: that exact trip opens.
-2. Choose the seat, enter the passport details and pay.
-3. If you bought the ticket, tap “✅ I bought it” and the search stops. If you don't need this seat, tap “👀 Got it” and the bot won't remind you.
-
-⚡️ <b>Prepare in advance</b>
-• Sign in to eticket.uzrailpass.uz and avtoticket.uz. If you have no account there, register now.
-• Keep the passport details and a payment card at hand: a seat can be gone in a minute.
-
-📋 <b>Other buttons</b>
-• “📋 My searches”: your searches. Change the dates and trips, pause or delete them here.
-• “🔄 Check now”: shows what is available right now.
-• “🌐 Language”: change the language.
-
-<b>Signs</b>
-🟢 seats available
-🟡 seats available, but fewer than you need
-⏳ someone reserved it but has not paid: it may open again
-🔴 no seats
-
-The bot does not buy tickets, it only tells you.""",
-}
+T.update(PRO)
+T.update(ADMIN_T)
 
 MONTHS = {
     "uz": ["yanvar", "fevral", "mart", "aprel", "may", "iyun", "iyul", "avgust", "sentabr", "oktabr", "noyabr", "dekabr"],

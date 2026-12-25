@@ -2,6 +2,7 @@
 FROM python:3.12-slim-bookworm
 
 ENV PYTHONUNBUFFERED=1 \
+    MALLOC_ARENA_MAX=2 \
     PLAYWRIGHT_BROWSERS_PATH=/opt/brauzer \
     BROWSER_NAME=chromium \
     LIGHT=1 \

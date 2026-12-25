@@ -12,3 +12,4 @@ services:
         sync: false
       - key: OWNER_ID
         sync: false
+      # Ixtiyoriy: KALIT (profillarni shifrlash kaliti). Kerak bo'lsa, Render'da Environment bo'limida o'zingiz qo'shasiz.

@@ -6,3 +6,5 @@ __pycache__
 *.bat
 *.png
 *.md
+tests
+pytest.ini

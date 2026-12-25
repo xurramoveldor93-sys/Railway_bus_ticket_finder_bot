@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -33,6 +33,18 @@ def save_env(key: str, value: str) -> None:
     os.environ[key] = value
 
 
+def _yes(key: str) -> bool:
+    return os.environ.get(key, "").strip().lower() in ("1", "true", "yes", "ha")
+
+
+def _login(prefix: str) -> tuple[str, str] | None:
+    """Avto-bron hisobi: AVTO_LOGIN/AVTO_PAROL yoki ikkala sayt uchun umumiy BRON_LOGIN/BRON_PAROL."""
+    env = os.environ.get
+    login = env(f"{prefix}_LOGIN") or env("BRON_LOGIN") or ""
+    password = env(f"{prefix}_PAROL") or env("BRON_PAROL") or ""
+    return (login.strip(), password) if login.strip() and password else None
+
+
 def _num(key: str, default: float) -> float:
     try:
         return float(os.environ.get(key) or default)
@@ -42,7 +54,7 @@ def _num(key: str, default: float) -> float:
 
 @dataclass
 class Config:
-    token: str
+    token: str = field(repr=False)      # maxfiy qiymatlar jurnalga tushmasin
     owner_id: int
     data_dir: Path
     browser: str        # auto | msedge | chrome | chromium
@@ -58,6 +70,10 @@ class Config:
     light: bool         # kichik server: brauzer kamroq xotira oladi, sahifalar bittadan ochiladi
     port: int           # server port kutsa (0 = kerak emas)
     backup: bool        # baza nusxasi admin bilan suhbatda saqlansinmi (diski yo'q server uchun)
+    memory: int         # serverdagi xotira chegarasi, MB (tizim o'zi aytmasa, shu olinadi)
+    window: bool        # brauzer oynasi ko'rinib tursin (faqat kompyuterda sinash uchun)
+    key: str = field(repr=False)                               # yo'lovchi ma'lumoti kaliti (bo'sh bo'lsa, token ishlatiladi)
+    logins: dict[str, tuple[str, str]] = field(repr=False)     # avto-bron hisoblari: {"bus"|"train": (login, parol)}
 
     @classmethod
     def load(cls) -> "Config":
@@ -80,7 +96,11 @@ class Config:
             avto_url=(env("AVTO_URL") or "https://avtoticket.uz").rstrip("/"),
             rail_url=(env("RAIL_URL") or "https://eticket.uzrailpass.uz").rstrip("/"),
             telegram_api=env("TELEGRAM_API", ""),
-            light=env("LIGHT", "").lower() in ("1", "true", "yes"),
+            light=_yes("LIGHT"),
             port=int(_num("PORT", 0)),
-            backup=env("BACKUP", "").lower() in ("1", "true", "yes"),
+            backup=_yes("BACKUP"),
+            memory=int(_num("MEMORY_MB", 512)),
+            window=_yes("OYNA"),
+            key=env("KALIT", "").strip(),
+            logins={mode: pair for mode, prefix in (("bus", "AVTO"), ("train", "POYEZD")) if (pair := _login(prefix))},
         )

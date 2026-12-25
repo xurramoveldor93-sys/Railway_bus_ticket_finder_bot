@@ -1,7 +1,12 @@
 @echo off
-rem start.bat va tekshir.bat shu faylni chaqiradi. Kutubxonalar bir marta o'rnatiladi.
-if exist ".venv\tayyor.txt" exit /b 0
-echo Birinchi marta o'rnatilyapti, 1-2 daqiqa kuting...
+rem Boshqa .bat fayllar shuni chaqiradi. Kutubxonalar bir marta, keyin faqat requirements.txt o'zgarganda o'rnatiladi.
+if not exist ".venv\tayyor.txt" goto install
+fc /b requirements.txt ".venv\tayyor.txt" >nul 2>nul
+if not errorlevel 1 exit /b 0
+
+:install
+echo Kutubxonalar o'rnatilyapti, 1-2 daqiqa kuting...
+if exist ".venv\Scripts\python.exe" goto pip
 set "PY=py -3"
 where py >nul 2>nul
 if errorlevel 1 set "PY=python"
@@ -9,9 +14,11 @@ if errorlevel 1 set "PY=python"
 if errorlevel 1 goto nopython
 %PY% -m venv .venv
 if errorlevel 1 goto failed
+
+:pip
 ".venv\Scripts\python.exe" -m pip install --disable-pip-version-check -q -r requirements.txt
 if errorlevel 1 goto failed
-echo ok> ".venv\tayyor.txt"
+copy /y requirements.txt ".venv\tayyor.txt" >nul
 exit /b 0
 
 :nopython

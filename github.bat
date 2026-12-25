@@ -29,6 +29,8 @@ if errorlevel 1 goto unsafe
 rem Serverga birinchi o'tishda kompyuterdagi baza ham ko'chadi: Telegramdagi suhbatingizga qadaladi, server shundan oladi
 if not exist ".venv\Scripts\python.exe" goto connect
 if not exist "data\bot.db" goto connect
+call ornat.bat
+if errorlevel 1 goto connect
 set PYTHONUTF8=1
 echo Kompyuterdagi bazani tekshiryapman...
 ".venv\Scripts\python.exe" bot.py --nusxa
@@ -41,7 +43,7 @@ echo.
 git fetch -q origin
 if errorlevel 1 goto noaccess
 
-rem GitHub'da oldingi fayllar bo'lsa, ustiga yozamiz (tarix saqlanadi)
+rem GitHub'da fayllar bo'lsa, ustiga yozamiz (tarix qoladi)
 git rev-parse -q --verify origin/main >nul 2>nul
 if errorlevel 1 goto fresh
 git reset -q origin/main
@@ -61,7 +63,7 @@ git diff --cached --quiet
 if not errorlevel 1 goto same
 echo.
 echo Yuklanadigan fayllar:
-git diff --cached --name-status
+git --no-pager diff --cached --name-status
 echo.
 git commit -q -m "Chipta kuzatuvchi bot: yangi versiya"
 if errorlevel 1 goto failed

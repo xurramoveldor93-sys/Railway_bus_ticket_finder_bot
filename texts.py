@@ -1,15 +1,16 @@
 """Matnlarni yig'ish: sana, natija, signal. Matnlarning o'zi i18n.py da."""
 from __future__ import annotations
 
-from datetime import date, timedelta
+import time
+from datetime import date, datetime, timedelta
 from html import escape as _escape
 
 import places
-from config import now
+from config import TZ, now
 from i18n import MONTHS, ORDER, WEEK, t
-from sites import SiteError, Status, Trip
+from sites import BERTHS, SiteError, Status, Trip
 from storage import Seen, Watch
-from watcher import fits, free_for
+from watcher import fits, free_for, matching
 
 ICON = {"bus": "🚌", "train": "🚆"}
 
@@ -22,6 +23,11 @@ def escape(text: str) -> str:
 
 def money(n: int | None, lang: str = "uz") -> str:
     return f"{n:,}".replace(",", " ") + f" {t(lang, 'sum')}" if n else ""
+
+
+def clock(ts: float) -> str:
+    """Toshkent vaqti: 14:52"""
+    return f"{datetime.fromtimestamp(ts, TZ):%H:%M}"
 
 
 def month(d: date, lang: str) -> str:
@@ -108,17 +114,41 @@ def car(kind: str, lang: str) -> str:
         return kind
 
 
+def berth(code: str, lang: str) -> str:
+    """down -> 'pastki', side_up -> 'yon yuqori'."""
+    return t(lang, f"berth_{code}")
+
+
 def filters(w: Watch, lang: str = "uz") -> str:
     parts = [t(lang, "need", n=w.need)]
     if w.only:
         parts.append(t(lang, "only", x=", ".join(x.split(" ")[0] for x in w.only)))   # poyezd raqami yoki avtobus vaqti
     if w.classes:
         parts.append(t(lang, "cars", x=", ".join(car(c, lang) for c in w.classes)))
+    if w.berths:
+        parts.append(t(lang, "berths", x=", ".join(berth(b, lang) for b in w.berths)))
     return "; ".join(parts)
 
 
-def head(w: Watch, lang: str) -> str:
-    return f"<b>{escape(title(w, lang))}</b>\n<i>{escape(filters(w, lang))}</i>"
+def head(w: Watch, lang: str, who: str = "") -> str:
+    """`who`: avto-bron shu yo'lovchi nomiga."""
+    text = f"<b>{escape(title(w, lang))}</b>\n<i>{escape(filters(w, lang))}</i>"
+    return text + (f"\n{t(lang, 'auto_for', x=escape(who))}" if who else "")
+
+
+# ---------------------------------------------------------------- bron
+
+def seat_name(place, lang: str) -> str:
+    """'18-vagon, 25-joy (pastki), Plaskart' yoki avtobusda '13-joy'."""
+    if not place.car:
+        return t(lang, "seat_bus", n=place.seat)
+    text = t(lang, "seat_train", c=place.car, n=place.seat)
+    return text + (f" ({berth(place.berth, lang)})" if place.berth else "") + (f", {car(place.kind, lang)}" if place.kind else "")
+
+
+def trip_title(w: Watch, trip: Trip, lang: str) -> str:
+    """Bitta qatorda: '🚆 Toshkent → Boysun · 129Ф Yo'lovchi · 25-dekabr, 23:15'."""
+    return f"{ICON[trip.mode]} {route(w, lang)} · {name(trip, lang)} · {day(trip.depart.date(), lang=lang)}, {trip.depart:%H:%M}"
 
 
 # ---------------------------------------------------------------- signal
@@ -127,11 +157,11 @@ def seat_lines(w: Watch, st: Status, lang: str) -> list[str]:
     trip = st.trip
     if trip.mode == "train":
         out = []
-        for c in trip.classes:
-            if c.free and (not w.classes or c.name in w.classes):
-                line = t(lang, "a_car", x=escape(car(c.name, lang)), n=c.free)
+        for c, free in matching(w, st):
+            if free:
+                line = t(lang, "a_car", x=escape(car(c.name, lang)), n=free)
                 line += f", {money(c.price, lang)}" if c.price else ""
-                berths = [t(lang, key, n=n) for key, n in (("a_low", c.down), ("a_up", c.up)) if n]
+                berths = [f"{berth(b, lang)} {getattr(c, b)}" for b in w.berths or BERTHS if getattr(c, b)]
                 out.append(line + (f" ({', '.join(berths)})" if berths else ""))
         return out
     line = t(lang, "a_free", n=st.free)
@@ -155,16 +185,28 @@ def alert_body(w: Watch, st: Status, lang: str) -> str:
     return "\n".join([*lines, *seat_lines(w, st, lang)])
 
 
-def alert(w: Watch, st: Status, n: int, lang: str) -> str:
+def alert(w: Watch, st: Status, n: int, lang: str, note: str = "") -> str:
+    """`note`: avto-bron nima qilyapti (hozir band qilyapti yoki navbat kutyapti)."""
     first = t(lang, f"a_{st.trip.mode}") if n == 1 else t(lang, f"a_{st.trip.mode}_n", n=n)
     tail = "\n\n" + t(lang, "a_seen", x=f"{now():%H:%M:%S}")
-    if st.trip.mode == "train":
+    if note:
+        tail += "\n\n" + note
+    elif st.trip.mode == "train":
         tail += "\n" + t(lang, "a_login")
     return f"{first}\n{alert_body(w, st, lang)}{tail}"
 
 
+def brief(w: Watch, st: Status, lang: str) -> str:
+    """Joy ketgandan keyin suhbatda qoladigan qisqa yozuv."""
+    kinds = ", ".join(f"{car(c.name, lang)} {n}" for c, n in matching(w, st) if n) if st.trip.classes else t(lang, "r_seats", n=st.free)
+    return f"{escape(trip_title(w, st.trip, lang))}\n💺 {escape(kinds)}"
+
+
 def gone(s: Seen, lang: str) -> str:
-    return t(lang, "gone", t=f"{now():%H:%M}", x=s.text)
+    """Joy bor edi, endi yo'q: qachon chiqqani va qancha turgani bilan."""
+    since = s.since or s.alert_at
+    lived = max(1, round((time.time() - since) / 60))
+    return t(lang, "gone", a=f"{datetime.fromtimestamp(since, TZ):%H:%M}", b=f"{now():%H:%M}", n=lived, x=s.text)
 
 
 def held(w: Watch, st: Status, every: float, lang: str) -> str:
@@ -222,8 +264,7 @@ def _row(w: Watch, st: Status, lang: str) -> str:
     if free >= w.need:
         mark, note = "🟢", t(lang, "r_seats", n=free)
         if trip.mode == "train":
-            note = ", ".join(f"{car(c.name, lang)} {c.free}" for c in trip.classes
-                             if c.free and (not w.classes or c.name in w.classes))
+            note = ", ".join(f"{car(c.name, lang)} {n}" for c, n in matching(w, st) if n)
         note = f"<b>{escape(note)}</b>"
     elif free:
         mark, note = "🟡", t(lang, "r_few", n=free, k=w.need)
