@@ -90,23 +90,30 @@ ADMIN_T: dict[str, tuple[str, str, str]] = {
     # --- bron hisobini ulash
     "b_acc_set": ("🔐 Hisobni ulash", "🔐 Подключить аккаунт", "🔐 Connect the account"),
     "b_acc_off": ("🗑 Uzish", "🗑 Отключить", "🗑 Disconnect"),
-    "acc_login_train": ("🚆 eticket.uzrailpass.uz saytiga kiradigan <b>email yoki telefon raqamini</b> yozing.\n\nSaytga Google orqali kirsangiz, avval "
-                        "saytning o'zida parol qo'ying: kirish sahifasida «Parolni unutdim». Bot faqat email va saytning paroli bilan kiradi, Google "
-                        "parolini yozmang.\n\n🔒 Login va parol shifrlab saqlanadi, faqat joy band qilish uchun ishlatiladi. Yozgan xabaringizni darhol "
-                        "o'chirib tashlayman.",
-                        "🚆 Напишите <b>email или телефон</b>, с которым входите на eticket.uzrailpass.uz.\n\nЕсли вы входите через Google, сначала "
-                        "задайте пароль на самом сайте: «Забыли пароль» на странице входа. Бот входит только по email и паролю сайта, пароль от Google не "
-                        "пишите.\n\n🔒 Логин и пароль хранятся в зашифрованном виде и используются только для бронирования. Ваше сообщение я сразу удалю.",
-                        "🚆 Type the <b>email or phone number</b> you use to sign in to eticket.uzrailpass.uz.\n\nIf you sign in with Google, first set a "
-                        "password on the site itself: “Forgot password” on the sign-in page. The bot signs in only with an email and the site's password; "
-                        "don't type your Google password.\n\n🔒 The login and password are stored encrypted and used only for booking. I delete your "
-                        "message right away."),
+    "acc_login_train": ("🚆 eticket.uzrailpass.uz saytiga kiradigan <b>email yoki telefon raqamini</b> yozing.\n\n{hint}",
+                        "🚆 Напишите <b>email или телефон</b>, с которым входите на eticket.uzrailpass.uz.\n\n{hint}",
+                        "🚆 Type the <b>email or phone number</b> you use to sign in to eticket.uzrailpass.uz.\n\n{hint}"),
+    "acc_hint": ("Saytga Google yoki Telegram orqali kirsangiz, avval unga <a href=\"{u}\">saytning o'zida parol qo'ying</a>: ro'yxatdan qayta o'tish "
+                 "shart emas. Bot faqat email va saytning paroli bilan kiradi, Google parolini yozmang.\n\n🔒 Login va parol shifrlab saqlanadi, faqat joy "
+                 "band qilish uchun ishlatiladi. Yozgan xabaringizni darhol o'chirib tashlayman.",
+                 "Если вы входите через Google или Telegram, сначала <a href=\"{u}\">задайте пароль на самом сайте</a>: регистрироваться заново не нужно. "
+                 "Бот входит только по email и паролю сайта, пароль от Google не пишите.\n\n🔒 Логин и пароль хранятся в зашифрованном виде и используются "
+                 "только для бронирования. Ваше сообщение я сразу удалю.",
+                 "If you sign in with Google or Telegram, first <a href=\"{u}\">set a password on the site itself</a>: no need to register again. The bot "
+                 "signs in only with an email and the site's password; don't type your Google password.\n\n🔒 The login and password are stored encrypted "
+                 "and used only for booking. I delete your message right away."),
     "acc_password": ("Endi shu hisobning <b>parolini</b> yozing.", "Теперь напишите <b>пароль</b> от этого аккаунта.", "Now type the <b>password</b> of that account."),
     "acc_try": ("⏳ Saytga kirib tekshiryapman, 1–2 daqiqa kuting...", "⏳ Проверяю вход на сайт, подождите 1–2 минуты...", "⏳ Checking the sign-in, please wait 1–2 minutes..."),
     "acc_saved": ("✅ Hisob ulandi. Endi joy chiqsa, bot uni shu hisobdan band qiladi.", "✅ Аккаунт подключён. Теперь бот будет бронировать с него.",
                   "✅ Account connected. The bot will now book from it."),
     "acc_fail": ("❌ Ulanmadi: {x}.\nLogin va parolni saytda tekshirib, qayta urinib ko'ring.", "❌ Не подключено: {x}.\nПроверьте логин и пароль на сайте и попробуйте ещё раз.",
                  "❌ Not connected: {x}.\nCheck the login and password on the site and try again."),
+    "acc_robot": ("❌ <b>Ulanmadi.</b> Saytning ko'rinmas tekshiruvi botni robot deb hisobladi va ikki marta ham kiritmadi. Email va parol xato emas, "
+                  "ularni almashtirmang.\n\nYarim soatdan keyin yana bir marta urinib ko'ring.",
+                  "❌ <b>Не подключено.</b> Невидимая проверка сайта приняла бота за робота и дважды не пустила. Email и пароль ни при чём, менять их не "
+                  "нужно.\n\nПопробуйте ещё раз через полчаса.",
+                  "❌ <b>Not connected.</b> The site's invisible check took the bot for a robot and refused it twice. The email and password are fine, "
+                  "don't change them.\n\nTry once more in half an hour."),
     "acc_removed": ("🗑 Hisob uzildi, login va parol bazadan o'chirildi. Qayta ulanmaguncha shu sayt bo'yicha avto-bron ishlamaydi, xabar berish davom "
                     "etadi.",
                     "🗑 Аккаунт отключён, логин и пароль удалены из базы. Пока не подключите снова, автобронь на этом сайте не работает, уведомления "
@@ -176,12 +183,9 @@ ADMIN_T: dict[str, tuple[str, str, str]] = {
     "desk_none": ("ulanmagan", "не подключён", "not connected"),
     "b_desk_bus": ("🚌 Avtobus hisobi", "🚌 Аккаунт автобусов", "🚌 Bus account"),
     "b_desk_train": ("🚆 Poyezd hisobi", "🚆 Ж/д аккаунт", "🚆 Railway account"),
-    "acc_login_bus": ("🚌 avtoticket.uz saytiga kiradigan <b>emailni</b> yozing.\n\n🔒 Login va parol shifrlab saqlanadi, faqat joy band qilish uchun "
-                      "ishlatiladi. Yozgan xabaringizni darhol o'chirib tashlayman.",
-                      "🚌 Напишите <b>email</b>, с которым входите на avtoticket.uz.\n\n🔒 Логин и пароль хранятся в зашифрованном виде и используются "
-                      "только для бронирования. Ваше сообщение я сразу удалю.",
-                      "🚌 Type the <b>email</b> you use to sign in to avtoticket.uz.\n\n🔒 The login and password are stored encrypted and used only for "
-                      "booking. I delete your message right away."),
+    "acc_login_bus": ("🚌 avtoticket.uz saytiga kiradigan <b>emailni</b> yozing.\n\n{hint}",
+                      "🚌 Напишите <b>email</b>, с которым входите на avtoticket.uz.\n\n{hint}",
+                      "🚌 Type the <b>email</b> you use to sign in to avtoticket.uz.\n\n{hint}"),
     # foydalanuvchilar
     "users": ("👥 <b>Foydalanuvchilar</b> ({n} ta)\n👇 Batafsil ko'rish uchun ismni bosing", "👥 <b>Пользователи</b> ({n})\n👇 Нажмите на имя, чтобы посмотреть",
               "👥 <b>Users</b> ({n})\n👇 Tap a name for details"),

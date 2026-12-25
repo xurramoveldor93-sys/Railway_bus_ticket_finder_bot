@@ -265,7 +265,7 @@ async def test_hamma_oyna_va_xabarlar_uch_tilda(db, tmp_path, monkeypatch, day, 
                 await tell.pay_ready(b, p, held)
                 views += [pay.fail_view(b, lang), pay.drop_view(b, lang)] if values else []
         await tell.paid(b, b"%PDF")
-    for e in (BookError("be_taken"), BookError("be_form", x="ism"), BookError("be_site", x="HTTP 500"), BookError("be_human"), no_entry(), no_entry("xato"),
+    for e in (BookError("be_taken"), BookError("be_form", x="ism"), BookError("be_site", x="HTTP 500"), BookError("be_human"), BookError("be_robot"), no_entry(), no_entry("xato"),
               BookError("x_silent"), BookError("be_fail")):
         await tell.not_booked(w, train.trip, e)
         await tell.desk_closed("bus", e)

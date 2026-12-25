@@ -368,6 +368,9 @@ PRO: dict[str, tuple[str, str, str]] = {
     "be_site": ("sayt shunday javob berdi: {x}", "ответ сайта: {x}", "the site replied: {x}"),
     "be_login": ("bron hisobiga kirib bo'lmadi{x}", "не удалось войти в аккаунт брони{x}", "could not sign in to the booking account{x}"),
     "be_human": ("sayt odam ekanini tasdiqlashni so'rayapti", "сайт просит подтвердить, что вы человек", "the site asks to confirm you are human"),
+    "be_robot": ("saytning ko'rinmas tekshiruvi botni robot deb hisobladi va kiritmadi",
+                 "невидимая проверка сайта приняла бота за робота и не пустила",
+                 "the site's invisible check took the bot for a robot and refused it"),
     "be_fail": ("kutilmagan xato, sababi jurnalga yozildi", "неожиданная ошибка, причина записана в журнал", "unexpected error, the reason is in the log"),
     "hold_soon": ("⏰ <b>To'lashga {n} daqiqa qoldi!</b>\n{title}\n💺 {seat}\n\nKeyin to'lash tugmasi yopiladi. To'lab bo'lgan bo'lsangiz, «✅ To'ladim» ni "
                   "bosing.",

@@ -13,7 +13,9 @@ Qoidalar (sayt ham, boshqa yo'lovchilar ham zarar ko'rmasin):
     Bot buni aylanib o'tmaydi: qolganlar navbat kutadi, ularga joy havolasi darhol boradi, xohlasa, o'zi oladi. Fikridan qaytgan odam
     bronni bekor qilsa, hisob muddatni kutmasdan bo'shaydi;
   * to'lanmagan bron o'zi qayta ochilmaydi, qidiruvni odam davom ettiradi;
-  * sayt odam ekanini tasdiqlashni (rasm, SMS kod) so'rasa, bot to'xtaydi va adminga yozadi, uni chetlab o'tmaydi.
+  * sayt odam ekanini tasdiqlashni (rasm, SMS kod) so'rasa, bot to'xtaydi va adminga yozadi, uni chetlab o'tmaydi;
+  * poyezd saytining kirish sahifasida ko'rinmas tekshiruv (reCAPTCHA v3) ham bor. Bot unga aralashmaydi: tugashini kutadi, sayt rad etsa,
+    o'zi yozganidek ("qaytadan urinib ko'ring") yana bir marta bosadi va shundan keyin to'xtaydi.
 """
 from __future__ import annotations
 
@@ -112,15 +114,16 @@ def clean(text: str, limit: int = 160) -> str:
 
 
 def said(body) -> str:
-    """Sayt javobidagi xato matni: {"errors": {"message": ...}}, {"error": [{"message": {"uz": ...}}]} va shu kabilar."""
+    """Sayt javobidagi xato matni: {"errors": {"message": ...}}, {"errors": [{"messageUz": ...}]}, {"error": [{"message": {"uz": ...}}]}."""
     if isinstance(body, str):
         return clean(body)
     if isinstance(body, list):
         return next((x for x in map(said, body) if x), "")
     if isinstance(body, dict):
-        if isinstance(body.get("uz"), str):
-            return clean(body["uz"])
-        for key in ("message", "errors", "error", "parameters"):
+        for key in ("uz", "messageUz"):
+            if isinstance(body.get(key), str) and body[key]:
+                return clean(body[key])
+        for key in ("errors", "error", "message", "parameters"):
             if text := said(body.get(key)):
                 return text
         fields = body.get("fields")
@@ -129,16 +132,20 @@ def said(body) -> str:
     return ""
 
 
+async def body_of(answer) -> dict:
+    try:
+        body = json.loads(await asyncio.wait_for(answer.text(), 20))
+    except (ValueError, asyncio.TimeoutError, PlaywrightError):
+        body = {}
+    return body if isinstance(body, dict) else {"response": body}
+
+
 async def answer_of(answer) -> tuple[int, dict]:
     if answer.status == 401:
         raise SignedOut
     if answer.status == 429:
         raise SiteBlocked("x_often")
-    try:
-        body = json.loads(await asyncio.wait_for(answer.text(), 20))
-    except (ValueError, asyncio.TimeoutError, PlaywrightError):
-        body = {}
-    return answer.status, body if isinstance(body, dict) else {"response": body}
+    return answer.status, await body_of(answer)
 
 
 class Desk:
@@ -261,11 +268,7 @@ class BusDesk(Desk):
             await asyncio.sleep(0.25)
         if await self._challenge(page):
             raise BookError("be_human", site=True)
-        try:
-            why = said(json.loads(await answer.text()))
-        except (ValueError, PlaywrightError):
-            why = ""
-        raise no_entry(why or f"HTTP {answer.status}")
+        raise no_entry(said(await body_of(answer)) or f"HTTP {answer.status}")
 
     async def _book(self, page, trip: Trip, who: Person, classes, berths, dry: bool, told) -> Held:
         path = urlsplit(trip.url).path                              # /tickets/{qayerdan}/{qayerga}/{kun}/{reys}/{tashuvchi}
@@ -450,22 +453,50 @@ class RailDesk(Desk):
         else:
             await page.locator("input[formcontrolname=phone]").fill(self._login)
         await page.locator("input[formcontrolname=password]").first.fill(self._password)
-        await page.locator("form button[type=submit]").first.click()
-        end = time.monotonic() + self.browser.patience
-        while time.monotonic() < end:
-            await asyncio.sleep(0.3)
+        await self._press_login(page)
+        for _ in range(int(self.browser.patience / 0.3)):            # kirilganini sayt varaqqa o'zi yozadi
             if await self._token(page):
                 log.info("eticket.uzrailpass.uz: hisobga kirildi")
                 await asyncio.sleep(1)                               # sayt hisob ma'lumotini ham olib ulgursin
                 await self.browser.remember(self.tab, self.base, ("token", "userId", "username", "user"), await self._until(page))
                 return
-            if await self._challenge(page):
-                raise BookError("be_human", site=True)
-            if text := await self._toast(page):
-                await asyncio.sleep(1.5)                             # xabar xato emas, "xush kelibsiz" bo'lishi ham mumkin
-                if not await self._token(page):
-                    raise no_entry(text)
+            await asyncio.sleep(0.3)
         raise no_entry("sayt javob bermadi")
+
+    async def _press_login(self, page) -> None:
+        """"KIRISH" ni bosadi va saytning javobini o'qiydi. Rad etilsa, BookError."""
+        check = ""
+        for again in (True, False):
+            check = await self._checked(page, check)
+            try:
+                async with page.expect_response(lambda r: urlsplit(r.url).path.endswith("/api/v1/auth/login") and r.request.method == "POST") as waiting:
+                    await page.locator("form button[type=submit]").first.click()
+                answer = await waiting.value
+            except PlaywrightTimeout:
+                if await self._challenge(page):
+                    raise BookError("be_human", site=True) from None
+                raise
+            if answer.status < 400:
+                return
+            if answer.status == 429:
+                raise SiteBlocked("x_often")
+            body = await body_of(answer)
+            if not any(isinstance(x, dict) and x.get("field") == "recaptcha" for x in body.get("errors") or ()):
+                raise no_entry(said(body) or f"HTTP {answer.status}")
+            log.info("eticket.uzrailpass.uz: ko'rinmas tekshiruv o'tmadi%s", ", sayt so'raganidek yana bir marta urinaman" if again else "")
+        raise BookError("be_robot", site=True)
+
+    async def _checked(self, page, old: str) -> str:
+        """Sayt kirishdan oldin ko'rinmas tekshiruvini o'tkazadi va natijasini varaqqa `captcha` nomi bilan yozadi. Kuchsiz serverda bu
+        ancha vaqt oladi: undan oldin bosilsa, sayt "robot emasligingizni tasdiqlab bo'lmadi" deydi. `old`: ishlatib bo'lingan natija."""
+        began = time.monotonic()
+        while time.monotonic() - began < self.browser.patience:
+            if (now := await self._stored(page, "captcha")) and now != old:
+                log.info("eticket.uzrailpass.uz: ko'rinmas tekshiruv %.0f soniyada tugadi", time.monotonic() - began)
+                return now
+            await asyncio.sleep(0.3)
+        log.warning("eticket.uzrailpass.uz: ko'rinmas tekshiruv tugamadi")
+        return old
 
     @staticmethod
     async def _toast(page, which: str = TOAST) -> str:

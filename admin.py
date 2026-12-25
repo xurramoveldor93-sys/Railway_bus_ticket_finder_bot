@@ -159,7 +159,8 @@ async def action(q: CallbackQuery, state: FSMContext, db: DB, tell, watcher: Wat
     elif name == "acc" and rest[0] in ("train", "bus"):
         await state.set_state(Edit.login)
         await state.set_data({"mode": rest[0]})
-        await q.message.answer(t(lang, f"acc_login_{rest[0]}"))
+        forgot = f"{cfg.rail_url}/{lang}/auth/forgot" if rest[0] == "train" else f"{cfg.avto_url}/forgot-password"
+        await q.message.answer(t(lang, f"acc_login_{rest[0]}", hint=t(lang, "acc_hint", u=forgot)))
     elif name == "accoff" and rest[0] in ("train", "bus"):
         await q.message.edit_reply_markup(reply_markup=Kb(inline_keyboard=[[
             Btn(text=t(lang, "b_sure"), callback_data=f"adm:accno:{rest[0]}", style="danger"), Btn(text=t(lang, "b_keep"), callback_data="adm:desk")]]))
@@ -308,7 +309,8 @@ async def typed_password(m: Message, state: FSMContext, booker: Booker, tell, la
         await booker.connect(d["mode"], d["login"], m.text.strip())
     except BookError as e:
         log.warning("Hisob ulanmadi (%s): %s", d["mode"], e)
-        return await redraw(wait, t(lang, "acc_fail", x=escape(t(lang, e.key, **e.values))), Kb(inline_keyboard=[
+        text = t(lang, "acc_robot") if e.key == "be_robot" else t(lang, "acc_fail", x=escape(t(lang, e.key, **e.values)))
+        return await redraw(wait, text, Kb(inline_keyboard=[
             [Btn(text=t(lang, "b_acc_set"), callback_data=f"adm:acc:{d['mode']}")], *back(lang, "desk").inline_keyboard]))
     log.info("Hisob ulandi: %s", d["mode"])
     await redraw(wait, t(lang, "acc_saved"), back(lang, "desk"))

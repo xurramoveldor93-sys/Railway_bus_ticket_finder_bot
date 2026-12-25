@@ -608,7 +608,7 @@ async def test_hisob_ishlamasa(world, day):
     w.db.set_account("train", "+998901112233", "eski-parol")
     await watch(w, ALI, "boysun", "train", d, aziz.id)
     m = await tg.see(ADMIN, "Avto-bron vaqtincha to'xtadi", 40)      # oldindan kirib ko'rganda bilindi: hisob adminniki
-    assert "bron hisobiga kirib bo'lmadi (Login yoki parol noto'g'ri)" in m["text"]
+    assert "bron hisobiga kirib bo'lmadi (Noto'g'ri parol!)" in m["text"]
     logins = sites.calls.count("/api/v1/auth/login")
     sites.places[f"{d}|129Ф"][0][2]["07"] = [1]
     await tg.see(ALI, "POYEZDDA JOY CHIQDI")
@@ -630,6 +630,26 @@ async def test_sayt_hisobdan_chiqarib_yuborsa(world, day):
     sites.places[f"{d}|129Ф"][0][2]["07"] = [1]
     await tg.see(ADMIN, "JOY BAND QILINDI", 60)
     assert sites.calls.count("/api/v1/auth/login") == 2
+
+
+async def test_poyezd_saytining_korinmas_tekshiruvi(world, day):
+    """Kirish sahifasidagi ko'rinmas tekshiruv: bot tugashini kutadi, eskirgan bo'lsa, bir marta qayta bosadi, rad etilsa, to'xtaydi."""
+    w, tg, sites = world, world.tg, world.sites
+    tries = lambda: sites.calls.count("/api/v1/auth/login")
+    await w.start()
+    await w.enter(ADMIN)
+    await connect(tg, "Poyezd", "bron@example.com", "maxfiy1")
+    assert tries() == 1, "tekshiruv tugamasdan bosib yubordi"
+    w.db.drop_account("train")
+    sites.stale = 1
+    await connect(tg, "Poyezd", "bron@example.com", "maxfiy1")
+    assert tries() == 3 and w.db.account("train")
+    w.db.drop_account("train")
+    sites.robot = True
+    await connect(tg, "Poyezd", "bron@example.com", "maxfiy1", good=False)
+    await tg.see(ADMIN, "Email va parol xato emas")
+    await asyncio.sleep(3)
+    assert tries() == 5 and not w.db.account("train"), "rad etilgach ham urinaverdi"
 
 
 async def test_captcha_chetlab_otilmaydi(world, day):

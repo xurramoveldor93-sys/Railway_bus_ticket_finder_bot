@@ -28,7 +28,7 @@ Menyudagi **👑 Admin** faqat sizda ko'rinadi.
 - **📊 Statistika**: odamlar, faollik, tushum, signallar, bronlar, eng ko'p qidirilgan yo'nalishlar.
 - **💰 Narxlar va karta**: har bir muddat narxi (0 = sotilmaydi) va to'lov tushadigan karta.
 - **🧩 Bepul va pullik**: har bir xizmatni bitta bosishda bepul yoki pullik qilasiz, bepul cheklovlar ham shu yerda.
-- **🔐 Bron hisoblari**: poyezd va avtobus uchun bittadan umumiy hisob, hamma foydalanuvchining joyi shulardan band qilinadi. Ulash va uzish shu yerda. Bot email va saytning o'z paroli bilan kiradi: saytga Google orqali kirsangiz, avval kirish sahifasidagi «Parolni unutdim» bilan parol qo'ying.
+- **🔐 Bron hisoblari**: poyezd va avtobus uchun bittadan umumiy hisob, hamma foydalanuvchining joyi shulardan band qilinadi. Ulash va uzish shu yerda. Bot email va saytning o'z paroli bilan kiradi. Saytga Google orqali kirsangiz, avval o'sha emailga parol qo'ying, qayta ro'yxatdan o'tish shart emas: [poyezd](https://eticket.uzrailpass.uz/uz/auth/forgot), [avtobus](https://avtoticket.uz/forgot-password).
 - **💾 Baza**: to'liq nusxa, Excel, nusxadan tiklash.
 - **⚙️ Bot holati**: saytlar qachon tekshirilgani, xotira, necha marta qayta yongani.
 
@@ -53,6 +53,7 @@ Qoidalar:
 - **Poyezdda navbat.** Sayt bitta hisobda bir vaqtda faqat bitta to'lanmagan bronga ruxsat beradi («Sizda to'lanmagan faol bron mavjud»). Birinchi odam to'laguncha (ko'pi bilan 12–13 daqiqa) qolganlarga joy havolasi darhol boradi, hisob bo'shasa va joy tursa, bot o'zi band qiladi. Avtobusda bunday cheklov uchramagan.
 - Bir odam bir kunda 4 ta bronni to'lamasa, unga boshqa joy band qilinmaydi: sayt umumiy hisobni bloklab qo'ymasin.
 - Sayt rasmli tekshiruv yoki SMS kod so'rasa, bot to'xtaydi va adminga yozadi, chetlab o'tmaydi.
+- Poyezd saytining kirish sahifasida ko'rinmas tekshiruv (reCAPTCHA v3) ham bor. Bot uning tugashini kutadi, rad etilsa, sayt yozganidek yana bir marta bosadi va to'xtaydi. Jurnalda: `ko'rinmas tekshiruv 7 soniyada tugadi`.
 - Band qilingan yo'lovchilar sayt hisobining o'zida ham saqlanadi. Hisob parolini hech kimga bermang.
 - Sayt ko'rinishi o'zgarsa, bron ishlamay qoladi, xabar berish esa davom etadi. Jurnalda qaysi qadamda to'xtagani yoziladi: `Bron bo'lmadi (train, vagon va joy tanlash)`.
 

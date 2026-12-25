@@ -68,7 +68,7 @@ render();
 
 RAIL_HTML = """<!doctype html><meta charset=utf-8><style>.d-none{display:none}</style><div id=root></div><div id="toast-container"></div><script>
 const root = document.querySelector('#root');
-const api = (m, u, b) => fetch(u, {method: m, headers: {'content-type': 'application/json', authorization: 'Bearer ' + (sessionStorage.getItem('token') || '')},
+const api = (m, u, b) => fetch(u, {method: m, headers: {'content-type': 'application/json', authorization: 'Bearer ' + (sessionStorage.getItem('token') || ''), 'captcha-response': sessionStorage.getItem('captcha') || ''},
   body: b ? JSON.stringify(b) : undefined}).then(async r => ({status: r.status, data: await r.json().catch(() => ({}))}));
 const go = (p) => { history.pushState(null, '', p); render(); };
 addEventListener('popstate', render);
@@ -81,9 +81,11 @@ async function render() {
     sessionStorage.removeItem('token');
     root.innerHTML = `<div class=tabs><button type=button>TELEFON</button><button type=button id=mail>Pochta</button></div><form class=login__form><input formcontrolname=phone><input formcontrolname=password type=password><button type=submit>KIRISH</button></form>`;
     document.querySelector('#mail').onclick = () => { document.querySelector('[formcontrolname=phone]').outerHTML = '<input formcontrolname=email>'; };
+    const check = () => api('POST', '/api/soxta/check').then(r => sessionStorage.setItem('captcha', r.data));      // Google'ning ko'rinmas tekshiruvi o'rnida
+    check();
     document.querySelector('form').onsubmit = async (e) => { e.preventDefault(); const login = (document.querySelector('[formcontrolname=email]') || document.querySelector('[formcontrolname=phone]')).value;
-      const r = await api('POST', '/api/v1/auth/login', {login, password: document.querySelector('[formcontrolname=password]').value});
-      if (r.status !== 200) return toast("Login yoki parol noto'g'ri");
+      const r = await api('POST', '/api/v1/auth/login', {login, password: document.querySelector('[formcontrolname=password]').value}); check();
+      if (r.status !== 200) return toast(r.data.errors[0].messageUz);
       sessionStorage.setItem('token', r.data.token); sessionStorage.setItem('userId', r.data.userId); go('/uz' + (q.get('redirectURL') || '/home')); };
     return;
   }
@@ -233,6 +235,9 @@ class Sites:
         self.students = {"31506995550012"}
         self.expired = False                            # True: sayt hisobdan chiqarib yuborgan
         self.captcha = False
+        self.checks: set[str] = set()                   # ko'rinmas tekshiruvning hali ishlatilmagan natijalari
+        self.stale = 0                                  # keyingi shuncha natija eskirgan bo'lib chiqadi
+        self.robot = False                              # tekshiruv botni robot deb hisoblayapti
         self.kick = 0                                   # keyingi shuncha so'rovga sayt "hisobdan chiqqansiz" deydi
         self.calls: list[str] = []
         self.delay = 0.0                                # sayt sekin javob beryapti
@@ -315,9 +320,22 @@ class Sites:
             order = self.orders.get(request.query["order_id"], {"paid": False})
             return ok({"errors": None, "data": {"expiry_seconds": 598, "paid": order["paid"], "order_data": {"state": 1}}})
         # --- poyezd
+        if path == "/api/soxta/check":
+            await asyncio.sleep(0.8)
+            if self.stale or self.robot:
+                self.stale = max(0, self.stale - 1)
+                return ok(f"eski-{len(self.calls)}")
+            self.checks.add(check := f"yangi-{len(self.calls)}")
+            return ok(check)
         if path == "/api/v1/auth/login":
-            good = self.logins.get(body["login"]) == body["password"]
-            return ok({"token": "tok-rail", "userId": "7"} if good else {"error": "bad"}, 200 if good else 401)
+            wrong = lambda message, field, text, status: ok({"message": message, "errors": [{"field": field, "value": "", "messageRu": "-", "messageUz": text, "messageEn": "-"}]}, status)
+            check = request.headers.get("captcha-response")
+            if check not in self.checks:
+                return wrong("Validation error", "recaptcha", "Robot emasligingizni tasdiqlab bo'lmadi. Iltimos, qaytadan urinib ko'ring.", 400)
+            self.checks.remove(check)
+            if self.logins.get(body["login"]) != body["password"]:
+                return wrong("User login error!", "password", "Noto'g'ri parol!", 401)
+            return ok({"token": "tok-rail", "userId": "7"})
         if path == "/api/v3/handbook/trains/list":
             f, out = body["directions"]["forward"], []
             for x in self.trains.get(f["date"], []):
