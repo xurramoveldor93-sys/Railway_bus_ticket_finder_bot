@@ -255,21 +255,55 @@ class BusDesk(Desk):
     async def _token(self, page) -> bool:
         return page.url.startswith(self.base) and bool(await page.evaluate("() => localStorage.getItem('auth_token')"))
 
+    async def _random_mouse_move(self, page) -> None:
+        """Sahifada random mouse harakati qiladi - odamdek ko'rinadi."""
+        try:
+            viewport = page.viewport_size
+            if viewport:
+                x = secrets.randbelow(viewport["width"])
+                y = secrets.randbelow(viewport["height"])
+                await page.mouse.move(x, y)
+                await asyncio.sleep(0.1 + secrets.randbelow(20) / 100)
+        except:
+            pass
+
     async def _sign_in(self, page) -> None:
         if self._known(page) or await self._token(page):
             return
         await page.goto(self.base + "/login?redirect=" + quote("/faq"), wait_until="domcontentloaded")
+        await asyncio.sleep(1 + secrets.randbelow(100) / 100)
+
+        # Sahifani ozgina scroll qilamiz
+        try:
+            await page.evaluate("window.scrollBy(0, 30)")
+            await asyncio.sleep(0.2)
+            await page.evaluate("window.scrollBy(0, -30)")
+        except:
+            pass
+
         # Emailni sekin, odamdek kiritamiz
         email_input = page.locator("input[type=email]").first
+        await self._random_mouse_move(page)
+        await asyncio.sleep(0.3)
         await email_input.click()
+        await asyncio.sleep(0.2)
         for char in self._login:
-            await email_input.type(char, delay=50 + secrets.randbelow(50))  # 50-100ms har bir harf
+            await email_input.type(char, delay=80 + secrets.randbelow(70))
+            if secrets.randbelow(10) == 0:
+                await asyncio.sleep(0.1)
+
         # Parolni sekin, odamdek kiritamiz
         password_input = page.locator("input[type=password]").first
+        await self._random_mouse_move(page)
+        await asyncio.sleep(0.3)
         await password_input.click()
+        await asyncio.sleep(0.2)
         for char in self._password:
-            await password_input.type(char, delay=50 + secrets.randbelow(50))  # 50-100ms har bir harf
-        await asyncio.sleep(0.5)  # oxirgi tugmani bosishdan oldin ozgina kutamiz
+            await password_input.type(char, delay=80 + secrets.randbelow(70))
+            if secrets.randbelow(10) == 0:
+                await asyncio.sleep(0.1)
+
+        await asyncio.sleep(0.5 + secrets.randbelow(50) / 100)
         async with page.expect_response(lambda r: "/api/v2/web/login" in r.url and r.request.method == "POST") as waiting:
             await page.locator("button.at-btn--primary.at-btn--block").first.click()
         answer = await waiting.value
@@ -453,30 +487,72 @@ class RailDesk(Desk):
         until = await self._until(page)
         return until == 0 or until > time.time() + SPARE
 
+    async def _random_mouse_move(self, page) -> None:
+        """Sahifada random mouse harakati qiladi - odamdek ko'rinadi."""
+        try:
+            viewport = page.viewport_size
+            if viewport:
+                x = secrets.randbelow(viewport["width"])
+                y = secrets.randbelow(viewport["height"])
+                await page.mouse.move(x, y)
+                await asyncio.sleep(0.1 + secrets.randbelow(20) / 100)  # 100-300ms
+        except:
+            pass
+
     async def _sign_in(self, page) -> None:
         if self._known(page) or await self._token(page):
             return
         await page.goto(self.base + "/uz/auth/login", wait_until="domcontentloaded")
+        await asyncio.sleep(1 + secrets.randbelow(100) / 100)  # 1-2 sahifa yuklanishini kutamiz
+
+        # Sahifani ozgina scroll qilamiz
+        try:
+            await page.evaluate("window.scrollBy(0, 50)")
+            await asyncio.sleep(0.2)
+            await page.evaluate("window.scrollBy(0, -50)")
+        except:
+            pass
+
         email = page.locator("input[formcontrolname=email]")
         if "@" in self._login:                                       # odatda telefon bo'limi ochiq turadi
             tab = page.get_by_text(re.compile(r"^\s*pochta\s*$", re.I)).first
             await tab.wait_for(state="visible")
+            # Tugma bosishdan oldin mouse harakati
+            await self._random_mouse_move(page)
+            await asyncio.sleep(0.3)
             await tab.click()
+            await asyncio.sleep(0.2)
             # Emailni sekin, odamdek kiritamiz
             await email.click()
+            await asyncio.sleep(0.1)
             for char in self._login:
-                await email.type(char, delay=50 + secrets.randbelow(50))  # 50-100ms har bir harf
+                await email.type(char, delay=80 + secrets.randbelow(70))  # 80-150ms har bir harf
+                if secrets.randbelow(10) == 0:  # 10% ehtimollik bilan ozgina to'xtatamiz
+                    await asyncio.sleep(0.1)
         else:
             phone_input = page.locator("input[formcontrolname=phone]")
+            await self._random_mouse_move(page)
+            await asyncio.sleep(0.3)
             await phone_input.click()
+            await asyncio.sleep(0.2)
             for char in self._login:
-                await phone_input.type(char, delay=50 + secrets.randbelow(50))
+                await phone_input.type(char, delay=80 + secrets.randbelow(70))
+                if secrets.randbelow(10) == 0:
+                    await asyncio.sleep(0.1)
+
         # Parolni sekin, odamdek kiritamiz
         password_input = page.locator("input[formcontrolname=password]").first
+        await self._random_mouse_move(page)
+        await asyncio.sleep(0.3)
         await password_input.click()
+        await asyncio.sleep(0.2)
         for char in self._password:
-            await password_input.type(char, delay=50 + secrets.randbelow(50))  # 50-100ms har bir harf
-        await asyncio.sleep(0.5)  # oxirgi tugmani bosishdan oldin ozgina kutamiz
+            await password_input.type(char, delay=80 + secrets.randbelow(70))  # 80-150ms har bir harf
+            if secrets.randbelow(10) == 0:
+                await asyncio.sleep(0.1)
+
+        # Login tugmasini bosishdan oldin
+        await asyncio.sleep(0.5 + secrets.randbelow(50) / 100)  # 0.5-1s kutamiz
         await self._press_login(page)
         for _ in range(int(self.browser.patience / 0.3)):            # kirilganini sayt varaqqa o'zi yozadi
             if await self._token(page):
@@ -514,7 +590,9 @@ class RailDesk(Desk):
         """Sayt kirishdan oldin ko'rinmas tekshiruvini o'tkazadi va natijasini varaqqa `captcha` nomi bilan yozadi. Kuchsiz serverda bu
         ancha vaqt oladi: undan oldin bosilsa, sayt "robot emasligingizni tasdiqlab bo'lmadi" deydi. `old`: ishlatib bo'lingan natija."""
         began = time.monotonic()
-        while time.monotonic() - began < self.browser.patience:
+        # ReCAPTCHA v3 uchun ko'proq vaqt beramiz - 20-30 soniya
+        max_wait = max(self.browser.patience, 20)
+        while time.monotonic() - began < max_wait:
             if (now := await self._stored(page, "captcha")) and now != old:
                 log.info("eticket.uzrailpass.uz: ko'rinmas tekshiruv %.0f soniyada tugadi", time.monotonic() - began)
                 return now
