@@ -31,9 +31,12 @@ ADMIN_T: dict[str, tuple[str, str, str]] = {
                 "“Get ready” signal: a seat someone holds but has not paid for"),
     "sv_fast": ("Navbatsiz tekshiruv: qidiruvlar ko'paysa ham, sizniki birinchi tekshiriladi", "Проверка без очереди: даже когда поисков много, ваш проверяется первым",
                 "Priority checks: even with many searches, yours is checked first"),
-    "sv_auto": ("Avto-bron: joy chiqqan zahoti bot uni o'zi band qiladi", "Автобронь: бот сам бронирует место, как только оно появится",
-                "Auto-booking: the bot reserves the seat the moment it appears"),
-    "sv_student": ("Talaba chegirmasi bilan band qilish", "Бронь со студенческой скидкой", "Booking with the student discount"),
+    "sv_auto": ("Avto-bron: avtobusda bot joyni o'zi band qiladi, poyezdda nusxalanadigan tayyor ma'lumot beradi",
+                "Автобронь: в автобусе бот сам бронирует место, для поезда даёт данные, готовые для копирования",
+                "Auto-booking: on buses the bot reserves the seat itself, for trains it gives details ready to copy"),
+    "sv_student": ("Talaba profili: poyezd chegirmasi uchun JSHSHIR tayyor turadi",
+                   "Профиль студента: ПИНФЛ для скидки на поезд всегда под рукой",
+                   "Student profile: the PINFL for the train discount is always at hand"),
     "sv_limits": ("Bir vaqtda {n} ta qidiruv, har biri {d} kungacha", "Одновременно поисков: {n}, до {d} дней каждый", "{n} searches at a time, up to {d} days each"),
     "plan_free": ("🆓 <b>Bepul</b>", "🆓 <b>Бесплатно</b>", "🆓 <b>Free</b>"),
     "plan_pro": ("⭐️ <b>Pro</b>", "⭐️ <b>Pro</b>", "⭐️ <b>Pro</b>"),
@@ -46,12 +49,15 @@ ADMIN_T: dict[str, tuple[str, str, str]] = {
     "d_90": ("90 kun", "90 дней", "90 days"),
     "d_365": ("1 yil", "1 год", "1 year"),
     "pro_need": ("⭐️ Bu xizmat Pro tarifda ishlaydi.", "⭐️ Эта функция работает в тарифе Pro.", "⭐️ This feature works on the Pro plan."),
-    "auto_need": ("⚡️ <b>Avto-bron</b>\nChipta kimga kerak bo'lsa, uning ma'lumotini bir marta kiritib qo'yasiz. Joy chiqqan zahoti bot uni o'sha odam nomiga "
-                  "band qiladi, sizga faqat to'lash qoladi.\n\n⭐️ Bu Pro tarifda ishlaydi.",
-                  "⚡️ <b>Автобронь</b>\nОдин раз введите данные того, кому нужен билет. Как только место появится, бот забронирует его на этого человека, вам "
-                  "останется только оплатить.\n\n⭐️ Работает в тарифе Pro.",
-                  "⚡️ <b>Auto-booking</b>\nEnter the details of the person who needs the ticket once. The moment a seat appears, the bot reserves it for them and all "
-                  "you have to do is pay.\n\n⭐️ This works on the Pro plan."),
+    "auto_need": ("⚡️ <b>Avto-bron</b>\nChipta kimga kerak bo'lsa, uning ma'lumotini bir marta kiritib qo'yasiz.\n\n🚌 Avtobusda joy chiqqan zahoti bot "
+                  "uni o'sha odam nomiga band qiladi, sizga faqat to'lash qoladi.\n🚆 Poyezdda signal bilan birga nusxalanadigan tayyor ma'lumot keladi: "
+                  "joyni saytda o'zingiz tez band qilasiz.\n\n⭐️ Bu Pro tarifda ishlaydi.",
+                  "⚡️ <b>Автобронь</b>\nОдин раз введите данные того, кому нужен билет.\n\n🚌 В автобусе бот сразу забронирует появившееся место на этого "
+                  "человека, вам останется только оплатить.\n🚆 Для поезда вместе с сигналом придут данные, готовые для копирования: место вы быстро "
+                  "бронируете на сайте сами.\n\n⭐️ Работает в тарифе Pro.",
+                  "⚡️ <b>Auto-booking</b>\nEnter the details of the person who needs the ticket once.\n\n🚌 On buses the bot reserves a seat for them the "
+                  "moment it appears and all you have to do is pay.\n🚆 For trains the alert comes with details ready to copy: you quickly reserve the "
+                  "seat on the site yourself.\n\n⭐️ This works on the Pro plan."),
     "limit_watches": ("Bepul tarifda bir vaqtda {n} ta qidiruv ochish mumkin. Keraksizini o'chiring yoki Pro tarifga o'ting.",
                       "На бесплатном тарифе можно держать поисков: {n}. Удалите лишний или перейдите на Pro.",
                       "The free plan allows {n} searches at a time. Delete one or switch to Pro."),
@@ -156,12 +162,13 @@ ADMIN_T: dict[str, tuple[str, str, str]] = {
     "holder_ask": ("👤 Endi karta egasining ismini yozing, masalan <code>AZIZ KARIMOV</code>. To'lovchi shu ismni ko'rib, adashmaydi.",
                    "👤 Теперь напишите имя владельца карты, например <code>AZIZ KARIMOV</code>. По нему плательщик поймёт, что не ошибся.",
                    "👤 Now type the cardholder's name, e.g. <code>AZIZ KARIMOV</code>. The payer sees it and knows the card is right."),
-    "services": ("🧩 <b>Qaysi xizmat bepul, qaysi biri pullik</b>\n\n🆓 hammaga ochiq   ⭐️ faqat Pro\nAlmashtirish uchun ustiga bosing, darhol kuchga kiradi.\n\n"
-                 "💡 <b>Tavsiya:</b> xabar berish bepul bo'lsin, odam botni sinab ko'radi. Vaqtni tejaydigan navbatsiz tekshiruv, avto-bron va talaba broni pullik bo'lsin.",
-                 "🧩 <b>Что бесплатно, а что платно</b>\n\n🆓 всем   ⭐️ только Pro\nНажмите, чтобы переключить; действует сразу.\n\n"
-                 "💡 <b>Совет:</b> уведомления оставьте бесплатными, чтобы бот попробовали. Проверку без очереди, автобронь и бронь для студентов сделайте платными.",
-                 "🧩 <b>What is free and what is paid</b>\n\n🆓 everyone   ⭐️ Pro only\nTap to switch; it takes effect at once.\n\n"
-                 "💡 <b>Tip:</b> keep notifications free so people try the bot. Make priority checks, auto-booking and student booking paid."),
+    "services": ("🧩 <b>Qaysi xizmat bepul, qaysi biri pullik</b>\n\n🆓 hammaga ochiq   ⭐️ faqat Pro\nAlmashtirish uchun ustiga bosing, darhol kuchga "
+                 "kiradi.\n\n💡 <b>Tavsiya:</b> xabar berish bepul bo'lsin, odam botni sinab ko'radi. Vaqtni tejaydigan navbatsiz tekshiruv, avto-bron va "
+                 "talaba profili pullik bo'lsin.",
+                 "🧩 <b>Что бесплатно, а что платно</b>\n\n🆓 всем   ⭐️ только Pro\nНажмите, чтобы переключить; действует сразу.\n\n💡 <b>Совет:</b> "
+                 "уведомления оставьте бесплатными, чтобы бот попробовали. Проверку без очереди, автобронь и профиль студента сделайте платными.",
+                 "🧩 <b>What is free and what is paid</b>\n\n🆓 everyone   ⭐️ Pro only\nTap to switch; it takes effect at once.\n\n💡 <b>Tip:</b> keep "
+                 "notifications free so people try the bot. Make priority checks, auto-booking and the student profile paid."),
     "b_free_watches": ("🆓 Bepul qidiruvlar soni: {n}", "🆓 Бесплатных поисков: {n}", "🆓 Free searches: {n}"),
     "b_free_days": ("🆓 Bitta qidiruvda kunlar: {n}", "🆓 Дней в одном поиске: {n}", "🆓 Days per search: {n}"),
     "b_advise": ("↩️ Tavsiya holatiga qaytarish", "↩️ Вернуть как в совете", "↩️ Reset to the suggestion"),
@@ -180,6 +187,21 @@ ADMIN_T: dict[str, tuple[str, str, str]] = {
              "from you.\n\n⏳ The railway site allows only one unpaid reservation per account, so seats are reserved one at a time. If you reserve a seat "
              "from this account yourself, the bot waits until it is paid.\n\n🔒 Reserved passengers are also saved in the account itself, so don't give "
              "its password to anyone."),
+    "desk_bus": ("🔐 <b>Bron hisobi</b>\n\n🚌 avtoticket.uz: {bus}\n\nAvtobusda hamma foydalanuvchining joyi shu hisobdan band qilinadi. Yo'lovchi "
+                 "ma'lumotini har kim o'z profilida to'ldiradi, kartasini esa to'lov sahifasida o'zi kiritadi: sizdan boshqa hech narsa kerak emas.\n\n🚆 "
+                 "<b>Poyezdda hisob ulanmaydi.</b> Sayt botni robot deb topib, kiritmaydi, bot esa buni aylanib o'tmaydi. Joyni odam o'z hisobida o'zi "
+                 "band qiladi: bot unga sahifani va nusxalanadigan ma'lumotni beradi.\n\n🔒 Band qilingan yo'lovchilar hisobning o'zida ham saqlanadi, "
+                 "shuning uchun parolini hech kimga bermang.",
+                 "🔐 <b>Аккаунт брони</b>\n\n🚌 avtoticket.uz: {bus}\n\nМеста в автобусе для всех бронируются с этого аккаунта. Данные пассажира каждый "
+                 "заполняет в своём профиле, а карту сам вводит на странице оплаты: от вас больше ничего не нужно.\n\n🚆 <b>Для поезда аккаунт не "
+                 "подключается.</b> Сайт определяет бота как робота и не пускает, а бот это не обходит. Место человек бронирует сам в своём аккаунте: бот "
+                 "даёт ему страницу и данные для копирования.\n\n🔒 Забронированные пассажиры сохраняются и в самом аккаунте, поэтому никому не давайте "
+                 "пароль.",
+                 "🔐 <b>Booking account</b>\n\n🚌 avtoticket.uz: {bus}\n\nBus seats for everyone are reserved from this account. Everyone fills in the "
+                 "passenger details in their own profile and enters their card on the payment page: nothing else is needed from you.\n\n🚆 <b>No account "
+                 "for trains.</b> The site detects the bot as a robot and refuses it, and the bot doesn't work around that. People reserve the seat in "
+                 "their own account: the bot gives them the page and details to copy.\n\n🔒 Reserved passengers are also saved in the account itself, so "
+                 "don't give its password to anyone."),
     "desk_none": ("ulanmagan", "не подключён", "not connected"),
     "b_desk_bus": ("🚌 Avtobus hisobi", "🚌 Аккаунт автобусов", "🚌 Bus account"),
     "b_desk_train": ("🚆 Poyezd hisobi", "🚆 Ж/д аккаунт", "🚆 Railway account"),

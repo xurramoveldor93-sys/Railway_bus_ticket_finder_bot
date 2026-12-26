@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import re
 import time
 
 import texts
@@ -472,6 +473,77 @@ async def test_talaba_chegirmasi_va_profil_almashtirish(world, day):
     assert by_name["KARIMOV"]["referenceDocument"] == ""
     assert {b["seatsRange"] for b in by_name.values()} == {"11-11", "12-12"}
     assert any("Talaba chegirmasi qo'llandi" in x and "155 000" in x for x in tg.texts(ALI, 30) + first)
+
+
+async def test_poyezdda_odam_ozi_band_qiladi(world, day):
+    """Odatiy holat (POYEZD_BRON yo'q): bot poyezd saytiga hisob bilan umuman kirmaydi, odamga sahifa va nusxalanadigan ma'lumot beradi."""
+    w, tg, sites, d = world, world.tg, world.sites, day(2)
+    sites.train(d, "129Ф", "23:15", [("Plaskartli", 202920, {"07": []})])
+    sites.bus_trip(d, 131144, 20, [])
+    await w.start(POYEZD_BRON="")
+    await w.enter(ADMIN)
+    w.db.set_account("train", "bron@example.com", "maxfiy1")          # oldingi versiyadan qolgan hisob ham ishlatilmaydi
+    # admin paneli: poyezdga hisob so'ralmaydi, avtobusniki eslatiladi
+    n = await tg.say(ADMIN, "👑 Admin")
+    m = await tg.see(ADMIN, "Admin bo'limi", after=n)
+    assert "ulanmagan (🚌 Avtobus)" in m["text"], m["text"]
+    await tg.press(ADMIN, "Bron hisoblari")
+    m = await tg.see(ADMIN, "Poyezdda hisob ulanmaydi", after=n)
+    assert "🚌 Avtobus hisobi" in links(m) and not any("🚆" in x for x in links(m))
+    w.db.set_account("bus", "bron@example.com", "maxfiy1")
+
+    # ALI: Pro, bitta talaba profili bilan poyezd va avtobusni kutadi. VALI: bepul tarif
+    await ready(w, ALI, d, AZIZ | {"student": True, "pinfl": "31506995550012"})
+    await w.enter(VALI)
+    await watch(w, VALI, "boysun", "train", d)
+    sites.places[f"{d}|129Ф"][0][2]["07"] = [1, 3]
+    m = await tg.see(ALI, "POYEZDDA JOY CHIQDI", 30)
+    assert "/uz/pages/controller?" in links(m)["🎫 Joyni tanlash"] and "📋 Yo'lovchi ma'lumoti" in links(m) and "⚡️ Bron qilish" not in links(m)
+    assert "nomiga band qilyapman" not in m["text"] and "Avto-bron" not in m["text"]
+    await tg.press(ALI, "Yo'lovchi ma'lumoti")
+    m = await tg.see(ALI, "Bosing, nusxalanadi")
+    assert re.findall(r"<code>(.+?)</code>", m["text"]) == ["KARIMOV", "AZIZ", "ANVAR O'G'LI", "15/06/1999", "AB1234567", "31506995550012"]
+    assert "Men talabaman" in m["text"] and "10 daqiqadan keyin" in m["text"]
+    m = await tg.see(VALI, "POYEZDDA JOY CHIQDI", 30)
+    assert "📋 Yo'lovchi ma'lumoti" not in links(m)
+    # ikki profil bo'lsa, kimligi so'raladi; muddati o'tgan ma'lumot suhbatdan o'chadi
+    w.db.save_person(ALI, Person(**MALIKA))
+    w.db.c.execute("UPDATE watches SET person=0")
+    await tg.press(ALI, "Yo'lovchi ma'lumoti")
+    await tg.see(ALI, "Kimning ma'lumoti kerak?")
+    await tg.press(ALI, "KARIMOVA MALIKA")
+    m = await tg.see(ALI, "AD7654321")
+    assert "ID-karta" in m["text"] and "Sharif" not in m["text"]     # sharifi yo'q
+    w.db.c.execute("UPDATE wipe SET at=0")
+    await w.until(lambda: not any("Bosing, nusxalanadi" in x for x in tg.texts(ALI, 50)), "pasport ma'lumoti suhbatdan o'chdi", 25)
+
+    # yo'lovchini odamning o'z saytdagi ro'yxatiga oldindan qo'shish: joy chiqqanda shaklni sayt o'zi to'ldiradi
+    n = await tg.say(ALI, "👤 Yo'lovchilar")
+    await tg.see(ALI, "Profilni ochish uchun", after=n)
+    await tg.press(ALI, "KARIMOV AZIZ")
+    m = await tg.see(ALI, "15.06.1999", after=n)
+    assert "🚆 Saytga oldindan qo'shish" in links(m), links(m)
+    await tg.press(ALI, "Saytga oldindan qo'shish")
+    m = await tg.see(ALI, "Saytga bir marta qo'shib qo'ying", after=n)
+    assert links(m)["🌐 Saytni ochish"].endswith("/uz/cabinet/new-passenger")
+    assert re.findall(r"<code>(.+?)</code>", m["text"]) == ["KARIMOV", "AZIZ", "ANVAR O'G'LI", "15/06/1999", "AB1234567"]
+    assert "O'zbekiston passporti" in m["text"] and "erkak" in m["text"] and "JSHSHIR ni sayt eslab qolmaydi" in m["text"]
+    w.db.c.execute("UPDATE wipe SET at=0")
+    await w.until(lambda: not any("Saytga bir marta" in x for x in tg.texts(ALI, 50)), "pasport ma'lumoti suhbatdan o'chdi", 25)
+
+    # poyezd qidiruvi ostida ham shu tugma, avto-bron esa va'da qilinmaydi
+    n = await tg.say(ALI, "📋 Kuzatuvlarim")
+    m = await tg.see(ALI, "Kuzatuvlaringiz", after=n)
+    assert not any("KARIMOV" in x for x in links(m))
+    await tg.press(ALI, "Toshkent → Boysun")
+    m = await tg.see(ALI, "yetib borish", after=n)
+    assert "📋 Yo'lovchi ma'lumoti" in links(m) and not any("ron" in x and "📋" not in x for x in links(m)), links(m)
+    # avtobusda avto-bron joyida
+    await watch(w, ALI, "termiz", "bus", d, w.db.people(ALI)[0].id)
+    sites.free[131144] = [3]
+    await tg.see(ALI, "JOY BAND QILINDI", 40)
+    assert [k for k, _ in sites.log] == ["bus"]
+    assert not any(x in sites.calls for x in ("/api/v1/auth/login", "/api/soxta/check")), "poyezd saytiga hisob bilan kirmoqchi bo'ldi"
 
 
 async def test_talaba_tasdiqlanmasa_toliq_narxda(world, day):

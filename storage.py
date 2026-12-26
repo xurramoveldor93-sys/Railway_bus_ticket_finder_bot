@@ -30,6 +30,7 @@ CREATE TABLE IF NOT EXISTS accounts(user_id INTEGER, mode TEXT, data TEXT, creat
 CREATE TABLE IF NOT EXISTS payments(
   id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER, days INTEGER, amount INTEGER, state TEXT, file TEXT, created REAL,
   done REAL);
+CREATE TABLE IF NOT EXISTS wipe(user_id INTEGER, msg_id INTEGER, at REAL);
 CREATE TABLE IF NOT EXISTS questions(id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER, admin_msg INTEGER, created REAL,
   answered INTEGER DEFAULT 0);
 """
@@ -299,6 +300,14 @@ class DB:
         """To'lash tugmasi bor xabar: muddat tugaganda tugma undan ham olib tashlanadi."""
         if msg_id:
             self.c.execute("UPDATE bookings SET msgs=msgs || ? || ',' WHERE id=?", (str(msg_id), bid))
+
+    def wipe_later(self, uid: int, msg_id: int, seconds: float) -> None:
+        """Ichida pasport ma'lumoti bor xabar: suhbatda qolib ketmasin (server shu orada qayta yonsa ham)."""
+        self.c.execute("INSERT INTO wipe VALUES(?,?,?)", (uid, msg_id, time.time() + seconds))
+
+    def wipe_due(self) -> list[tuple[int, int]]:
+        rows = self.c.execute("DELETE FROM wipe WHERE at<=? RETURNING user_id, msg_id", (time.time(),)).fetchall()
+        return [(r["user_id"], r["msg_id"]) for r in rows]
 
     # --- kuzatuvlar
     @staticmethod

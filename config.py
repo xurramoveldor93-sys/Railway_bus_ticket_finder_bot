@@ -74,6 +74,17 @@ class Config:
     window: bool        # brauzer oynasi ko'rinib tursin (faqat kompyuterda sinash uchun)
     key: str = field(repr=False)                               # yo'lovchi ma'lumoti kaliti (bo'sh bo'lsa, token ishlatiladi)
     logins: dict[str, tuple[str, str]] = field(repr=False)     # avto-bron hisoblari: {"bus"|"train": (login, parol)}
+    # Poyezd saytiga bot hisob bilan kirsinmi. Sayt kirishda botni robot deb topib, rad etgan (25.12.2026): temir yo'lning ruxsatisiz yoqilmaydi
+    rail_desk: bool = True
+    # Google OAuth sozlamalari
+    google_client_id: str = ""
+    google_client_secret: str = ""
+    oauth_callback_url: str = ""
+
+    @property
+    def desks(self) -> tuple[str, ...]:
+        """Avto-bron qaysi saytlarda bo'lishi mumkin."""
+        return ("train", "bus") if self.rail_desk else ("bus",)
 
     @classmethod
     def load(cls) -> "Config":
@@ -103,4 +114,8 @@ class Config:
             window=_yes("OYNA"),
             key=env("KALIT", "").strip(),
             logins={mode: pair for mode, prefix in (("bus", "AVTO"), ("train", "POYEZD")) if (pair := _login(prefix))},
+            rail_desk=_yes("POYEZD_BRON"),
+            google_client_id=env("GOOGLE_CLIENT_ID", "").strip(),
+            google_client_secret=env("GOOGLE_CLIENT_SECRET", "").strip(),
+            oauth_callback_url=env("OAUTH_CALLBACK_URL", "").strip(),
         )

@@ -1,7 +1,7 @@
 """Telegramsiz tez tekshiruv: saytlar shu kompyuterdan ochilyaptimi va hozir joy bormi.
 
 Misol:  python check.py Toshkent Sherobod 2026-12-28
-        python check.py --bron          avto-bronni haqiqiy saytda sinaydi, lekin joyni BAND QILMAYDI (bron_sinov.bat)
+        python check.py --bron          avto-bronni (avtobus) haqiqiy saytda sinaydi, lekin joyni BAND QILMAYDI (bron_sinov.bat)
 Natija ekranda va data/tekshir.log faylida qoladi.
 """
 from __future__ import annotations
@@ -104,7 +104,7 @@ async def with_seats(browser: Browser, mode: str, frm: places.Place, dest: place
 async def try_booking() -> int:
     print("Avto-bron sinovi. Brauzer oynasi ochiladi, bot hisobingizga kiradi, joy tanlaydi va o'ylab topilgan yo'lovchi ma'lumotini\n"
           "to'ldiradi. Oxirgi tugma (band qilish) BOSILMAYDI. Login va parol hech qayerga yozilmaydi.\n")
-    mode = "bus" if input("1 = poyezd, 2 = avtobus: ").strip() == "2" else "train"
+    mode = "train" if CFG.rail_desk and input("1 = poyezd, 2 = avtobus: ").strip() != "2" else "bus"
     login, password = input("Saytga kiradigan email yoki telefon (+998...): ").strip(), getpass("Parol (yozganingiz ko'rinmaydi): ")
     LOG.write_text(f"{now():%Y-%m-%d %H:%M:%S} bron sinovi, {mode}\n", "utf-8")
     browser = Browser(CFG.browser, window=True)

@@ -33,12 +33,15 @@ T: dict[str, tuple[str, str, str]] = {
     "ready": ("Tayyor! Chipta qidirish uchun pastdagi menyudan «🎫 Chipta qidirish» ni bosing 👇",
               "Готово! Чтобы найти билет, нажмите «🎫 Найти билет» в меню внизу 👇",
               "All set! To look for a ticket, tap “🎫 Find a ticket” in the menu below 👇"),
-    "news": ("✨ <b>Bot yangilandi</b>\n\n⚡️ Avto-bron: joy chiqqan zahoti bot uni o'zi band qiladi (Pro)\n🛏 Poyezdda pastki yoki yuqori joyni tanlash\n"
-             "🎓 Talabalarga 50% chegirma bo'limi\n✍️ Administratorga savol yozish\n\nQidiruvlaringiz joyida, davom etyapti. Pastdagi menyu yangilandi 👇",
-             "✨ <b>Бот обновился</b>\n\n⚡️ Автобронь: бот сам бронирует место, как только оно появится (Pro)\n🛏 Выбор нижней или верхней полки в поезде\n"
-             "🎓 Раздел о студенческой скидке 50%\n✍️ Вопрос администратору\n\nВаши поиски на месте и продолжаются. Меню внизу обновилось 👇",
-             "✨ <b>The bot has been updated</b>\n\n⚡️ Auto-booking: the bot reserves the seat the moment it appears (Pro)\n🛏 Choosing a lower or upper berth on trains\n"
-             "🎓 A section on the 50% student discount\n✍️ Questions to the administrator\n\nYour searches are in place and still running. The menu below is new 👇"),
+    "news": ("✨ <b>Bot yangilandi</b>\n\n⚡️ Avtobusda avto-bron: joy chiqqan zahoti bot uni o'zi band qiladi (Pro)\n📋 Poyezdda nusxalanadigan tayyor "
+             "yo'lovchi ma'lumoti (Pro)\n🛏 Poyezdda pastki yoki yuqori joyni tanlash\n🎓 Talabalarga 50% chegirma bo'limi\n✍️ Administratorga savol "
+             "yozish\n\nQidiruvlaringiz joyida, davom etyapti. Pastdagi menyu yangilandi 👇",
+             "✨ <b>Бот обновился</b>\n\n⚡️ Автобронь в автобусе: бот сам бронирует место, как только оно появится (Pro)\n📋 Готовые данные пассажира для "
+             "поезда, копируются нажатием (Pro)\n🛏 Выбор нижней или верхней полки в поезде\n🎓 Раздел о студенческой скидке 50%\n✍️ Вопрос "
+             "администратору\n\nВаши поиски на месте и продолжаются. Меню внизу обновилось 👇",
+             "✨ <b>The bot has been updated</b>\n\n⚡️ Auto-booking on buses: the bot reserves the seat the moment it appears (Pro)\n📋 Passenger details "
+             "for trains, ready to copy with a tap (Pro)\n🛏 Choosing a lower or upper berth on trains\n🎓 A section on the 50% student discount\n✍️ "
+             "Questions to the administrator\n\nYour searches are in place and still running. The menu below is new 👇"),
     "stale": ("Bu tugma eskirgan. Pastdagi menyudan qayta boshlang.", "Эта кнопка устарела. Начните заново из меню внизу.",
               "This button is out of date. Start again from the menu below."),
     # --- kirish
@@ -220,9 +223,9 @@ T: dict[str, tuple[str, str, str]] = {
     "a_nums": (" (o'rin: {x})", " (места: {x})", " (seats: {x})"),
     "a_unsure": (" — ro'yxat bo'yicha, xaritada tekshirilmagan", " — по списку, на схеме не проверено",
                  " — from the list, not checked on the seat map"),
-    "a_login": ("🔐 Sayt kirishni so'rasa, kiring: keyin shu poyezdning vagonlari ochiladi.",
-                "🔐 Если сайт попросит войти, войдите: потом откроются вагоны этого поезда.",
-                "🔐 If the site asks you to sign in, do so: the cars of this train will open next."),
+    "a_login": ("🔐 Saytga Google yoki Telegram tugmasi bilan parolsiz kiring: keyin shu poyezdning vagonlari ochiladi.",
+                "🔐 Войдите на сайт кнопкой Google или Telegram, пароль не нужен: потом откроются вагоны этого поезда.",
+                "🔐 Sign in to the site with the Google or Telegram button, no password needed: the cars of this train open next."),
     "a_seen": ("🕐 {x} da tekshirildi", "🕐 Проверено в {x}", "🕐 Checked at {x}"),
     "sum": ("so'm", "сум", "UZS"),
     "b_seat": ("🎫 Joyni tanlash", "🎫 Выбрать место", "🎫 Choose the seat"),

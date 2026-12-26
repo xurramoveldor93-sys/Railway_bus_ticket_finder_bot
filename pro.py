@@ -1,4 +1,4 @@
-"""Yo'lovchi profillari, talabalar bo'limi, bron tugmalari va bron haqidagi xabarlar."""
+"""Yo'lovchi profillari, talabalar bo'limi, bron tugmalari, poyezd uchun nusxalanadigan ma'lumot va bron haqidagi xabarlar."""
 from __future__ import annotations
 
 import logging
@@ -29,6 +29,7 @@ log = logging.getLogger("pro")
 router = Router()
 
 MAX_PEOPLE = 10
+COPY_FOR = 600                                          # nusxalash uchun yuborilgan ma'lumot shuncha soniyadan keyin suhbatdan o'chadi
 DISCOUNT_END = date(2027, 1, 21)                        # talabalar chegirmasi e'lon qilingan muddatning oxiri
 FIELDS = ["last", "first", "mid", "birth", "sex", "kind", "doc", "phone", "student", "pinfl"]
 PICKED = ("sex", "kind", "student")                     # yozilmaydi, tugmadan tanlanadi
@@ -93,7 +94,8 @@ async def show_people(m: Message, state: FSMContext, db: DB, lang: str):
     await m.answer(text, reply_markup=kb)
 
 
-def card(db: DB, p: Person, uid: int, lang: str) -> tuple[str, Kb]:
+def card(db: DB, p: Person, uid: int, lang: str, hand: bool = False) -> tuple[str, Kb]:
+    """`hand`: poyezdda odam o'zi band qiladi, shuning uchun saytga oldindan qo'shish tugmasi ham kerak."""
     active = db.active(uid) == p.id
     text = t(lang, "card", name=escape(p.full), birth=f"{p.born:%d.%m.%Y}", sex=t(lang, "male" if p.sex == "M" else "female"),
              kind=t(lang, p.kind), doc=masked(p.doc), phone=masked(p.phone),
@@ -103,6 +105,7 @@ def card(db: DB, p: Person, uid: int, lang: str) -> tuple[str, Kb]:
     key = lambda name, action, style=None: Btn(text=t(lang, name), callback_data=f"p:{action}:{p.id}", style=style)
     return text, Kb(inline_keyboard=[
         [key("b_find_for", "find", "primary")],
+        *([[ready_key(p.id, lang)]] if hand else []),
         [Btn(text=t(lang, "b_leave"), callback_data="p:out") if active else key("b_enter", "in", "success")],
         [key("b_edit", "edit"), key("b_delete", "del")],
         [Btn(text=t(lang, "back"), callback_data="p:list")]])
@@ -123,17 +126,21 @@ async def person_action(q: CallbackQuery, state: FSMContext, db: DB, tell, lang:
                 return await q.message.answer(t(lang, "p_limit", n=MAX_PEOPLE))
             return await start_draft(tell, uid, state, lang, {"student": True} if action == "student" else {})
         return await redraw(q.message, *people_view(db, uid, lang))
-    p = db.person(int(rest[0]), uid)
+    p, hand = db.person(int(rest[0]), uid), by_hand(tell.booker, uid, "train")
     if not p:
         await q.answer(t(lang, "p_gone"), show_alert=True)
         return await redraw(q.message, *people_view(db, uid, lang))
     if action == "in":
         db.set_active(uid, p.id)
         await q.answer(t(lang, "entered", x=p.short))
-        return await redraw(q.message, *card(db, p, uid, lang))
+        return await redraw(q.message, *card(db, p, uid, lang, hand))
     await q.answer()
     if action == "open":
-        await redraw(q.message, *card(db, p, uid, lang))
+        await redraw(q.message, *card(db, p, uid, lang, hand))
+    elif action == "site":
+        page = Btn(text=t(lang, "b_site"), url=f"{tell.cfg.rail_url}/{lang}/cabinet/new-passenger", style="primary")
+        sent = await q.message.answer(ready_view(p, lang), reply_markup=Kb(inline_keyboard=[[page]]))
+        db.wipe_later(uid, sent.message_id, COPY_FOR)
     elif action == "find":                               # profilga kiradi va shu odam uchun qidiruv ochadi
         db.set_active(uid, p.id)
         await tell.search(uid, state)
@@ -201,7 +208,8 @@ def draft_view(d: dict, lang: str) -> tuple[str, Kb]:
 async def start_draft(tell, uid: int, state: FSMContext, lang: str, known: dict, only: str = "") -> None:
     await state.clear()
     await state.set_state(Profile.draft)
-    d = {"p": known, "step": only or "last", "only": only, "fixed": bool(known.get("student")) and not only, "error": "", "doubt": ""}
+    d = {"p": known, "step": only or "last", "only": only, "fixed": bool(known.get("student")) and not only, "error": "", "doubt": "",
+         "hand": by_hand(tell.booker, uid, "train")}
     text, kb = draft_view(d, lang)
     d["msg"] = (await tell.bot.send_message(uid, text, reply_markup=kb)).message_id
     await state.set_data(d)
@@ -233,8 +241,9 @@ async def store(bot, uid: int, d: dict, state: FSMContext, db: DB, lang: str) ->
     known = {k: v for k, v in d["p"].items() if k in Person.__dataclass_fields__}
     p = db.save_person(uid, Person(**known))
     await state.clear()
-    text, kb = card(db, p, uid, lang)
-    await bot.edit_message_text(f"{t(lang, 'p_saved', x=escape(p.short))}\n\n{text}", chat_id=uid, message_id=d["msg"], reply_markup=kb)
+    text, kb = card(db, p, uid, lang, d["hand"])
+    tip = t(lang, "ready_tip") if d["hand"] and not d["only"] else ""
+    await bot.edit_message_text(f"{t(lang, 'p_saved', x=escape(p.short))}{tip}\n\n{text}", chat_id=uid, message_id=d["msg"], reply_markup=kb)
 
 
 @router.callback_query(Profile.draft, F.data.startswith("pw:"))
@@ -317,10 +326,78 @@ def bookable(w: Watch, watcher: Watcher, uid: int) -> list[Status]:
     return [st for st in watcher.known(w) if free_for(w, st) >= 1 and watcher.booker.can(uid, st.trip)]
 
 
-def who_is(db: DB, w: Watch) -> str:
-    """Avto-bron kimning nomiga ('' = faqat xabar; Pro tugagan bo'lsa ham)."""
-    p = db.person(w.person, w.user_id) if w.person and db.can(w.user_id, "auto") else None
+def who_is(booker: Booker | None, w: Watch) -> str:
+    """Avto-bron kimning nomiga ('' = faqat xabar; Pro tugagan yoki bu saytlarda avto-bron yo'q bo'lsa ham)."""
+    if not booker or not w.person or not set(w.modes) & set(booker.cfg.desks) or not booker.db.can(w.user_id, "auto"):
+        return ""
+    p = booker.db.person(w.person, w.user_id)
     return p.short if p else ""
+
+
+def by_hand(booker: Booker | None, uid: int, mode: str) -> bool:
+    """Shu saytda bot band qila olmaydi: odamga nusxalanadigan ma'lumot beramiz."""
+    return bool(booker) and mode not in booker.cfg.desks and booker.db.can(uid, "auto")
+
+
+def copy_key(w: Watch, lang: str) -> list[Btn]:
+    return [Btn(text=t(lang, "b_copy"), callback_data=f"cp:{w.id}", style="primary")]
+
+
+def ready_key(pid: int, lang: str) -> Btn:
+    return Btn(text=t(lang, "b_ready"), callback_data=f"p:site:{pid}")
+
+
+def whose(db: DB, uid: int, w: Watch | None) -> int:
+    """Kimning ma'lumoti kerak: kuzatuvda aytilgan, kirib turilgan yoki yagona profil. 0 = aniq emas."""
+    folk = db.people(uid)
+    return (w.person if w and w.user_id == uid else 0) or db.active(uid) or (folk[0].id if len(folk) == 1 else 0)
+
+
+def values(*items: tuple[str, str]) -> str:
+    """Har biri o'z qatorida; Telegramda qiymat bosilsa, nusxalanadi."""
+    return "\n".join(f"{name}: <code>{escape(value)}</code>" for name, value in items if value)
+
+
+def copy_view(p: Person, lang: str) -> str:
+    """Joy chiqqanda: yo'lovchi ma'lumoti poyezd saytidagi shakl tartibida."""
+    text = t(lang, "copy", lines=values(
+        (t(lang, "pl_last"), p.last), (t(lang, "pl_first"), p.first), (t(lang, "pl_mid"), p.mid), (t(lang, "pl_birth"), f"{p.born:%d/%m/%Y}"),
+        (t(lang, p.kind), p.doc), (t(lang, "pl_pinfl"), p.pinfl if p.discount else "")))
+    return text + (t(lang, "copy_student") if p.discount else "") + t(lang, "copy_wipe", n=COPY_FOR // 60)
+
+
+def ready_view(p: Person, lang: str) -> str:
+    """Oldindan: odam yo'lovchini saytdagi o'z ro'yxatiga qo'shib qo'yadi. Joy chiqqanda shaklni sayt shu ro'yxatdan to'ldiradi (JSHSHIR dan tashqari)."""
+    text = t(lang, "ready", a=values((t(lang, "pl_last"), p.last), (t(lang, "pl_first"), p.first), (t(lang, "pl_mid"), p.mid)),
+             sex=t(lang, "male" if p.sex == "M" else "female"), birth=f"{p.born:%d/%m/%Y}", kind=t(lang, f"site_{p.kind}"), doc=escape(p.doc))
+    return text + (t(lang, "ready_student") if p.discount else "") + t(lang, "copy_wipe", n=COPY_FOR // 60)
+
+
+def ready_note(w: Watch, watcher: Watcher, lang: str) -> str:
+    """Yangi poyezd qidiruvi ostidagi maslahat (bepul tarifda ham): yo'lovchini saytga oldindan qo'shib qo'yish."""
+    if "train" not in w.modes or not watcher.booker or "train" in watcher.booker.cfg.desks:
+        return ""
+    known = by_hand(watcher.booker, w.user_id, "train") and whose(watcher.db, w.user_id, w)
+    return t(lang, "tell_ready" if known else "tell_list")
+
+
+@router.callback_query(F.data.startswith("cp:"))
+async def copy_person(q: CallbackQuery, db: DB, lang: str):
+    """"📋 Yo'lovchi ma'lumoti": kimligi aniq bo'lsa, darhol; bo'lmasa, so'raydi."""
+    uid = q.from_user.id
+    _, wid, *rest = q.data.split(":")
+    if await closed(q, uid, db, lang):
+        return
+    await q.answer()
+    folk = db.people(uid)
+    if p := db.person(int(rest[0]) if rest else whose(db, uid, db.watch(int(wid))), uid):
+        sent = await q.message.answer(copy_view(p, lang))
+        return db.wipe_later(uid, sent.message_id, COPY_FOR)
+    if not folk:
+        text, kb = people_view(db, uid, lang)
+        return await q.message.answer(text, reply_markup=kb)
+    await q.message.answer(t(lang, "copy_who"), reply_markup=Kb(inline_keyboard=[
+        [Btn(text=f"👤 {x.full}", callback_data=f"cp:{wid}:{x.id}")] for x in folk]))
 
 
 def watch_keys(w: Watch, watcher: Watcher, lang: str) -> list[list[Btn]]:
@@ -328,9 +405,14 @@ def watch_keys(w: Watch, watcher: Watcher, lang: str) -> list[list[Btn]]:
     db = watcher.db
     if not watcher.booker or not db.can(w.user_id, "auto"):
         return []
-    who = who_is(db, w)
-    return [[Btn(text=t(lang, "b_book"), callback_data=f"bk:list:{w.id}", style="primary")],
-            [Btn(text=t(lang, "b_auto_on", x=who) if who else t(lang, "b_auto_off"), callback_data=f"bk:who:{w.id}")]]
+    who, keys = who_is(watcher.booker, w), []
+    if set(w.modes) & set(watcher.booker.cfg.desks):
+        keys = [[Btn(text=t(lang, "b_book"), callback_data=f"bk:list:{w.id}", style="primary")],
+                [Btn(text=t(lang, "b_auto_on", x=who) if who else t(lang, "b_auto_off"), callback_data=f"bk:who:{w.id}")]]
+    if any(by_hand(watcher.booker, w.user_id, m) for m in w.modes):
+        pid = whose(db, w.user_id, w)
+        keys += [copy_key(w, lang), *([[ready_key(pid, lang)]] if pid else [])]
+    return keys
 
 
 def who_keys(w: Watch, folk: list[Person], lang: str) -> Kb:

@@ -31,13 +31,14 @@ PRO: dict[str, tuple[str, str, str]] = {
     "b_forever": ("♾ Muddatsiz", "♾ Бессрочно", "♾ No end date"),
     "b_pro_off": ("⭐️ Pro'ni o'chirish", "⭐️ Отключить Pro", "⭐️ Turn Pro off"),
     "pro_given": ("⭐️ <b>Sizga Pro ochildi!</b>\nMuddati: {x}\n\n<b>Boshlash uchun:</b>\n1. «👤 Yo'lovchilar» da chipta kimga kerak bo'lsa, o'shanga "
-                  "profil oching.\n2. Profilda «🎫 Shu odamga chipta qidirish» ni bosing.\n\nJoy chiqishi bilan bot uni o'zi band qiladi va to'lash "
-                  "tugmasini yuboradi.",
+                  "profil oching.\n2. Profilda «🎫 Shu odamga chipta qidirish» ni bosing.\n\n🚌 Avtobusda joy chiqishi bilan bot uni o'zi band qiladi va "
+                  "to'lash tugmasini yuboradi.\n🚆 Poyezdda sahifa havolasi va nusxalanadigan tayyor ma'lumot keladi.",
                   "⭐️ <b>Вам открыт Pro!</b>\nСрок: {x}\n\n<b>С чего начать:</b>\n1. В «👤 Пассажиры» создайте профиль того, кому нужен билет.\n2. В "
-                  "профиле нажмите «🎫 Найти билет этому человеку».\n\nКак только место появится, бот сам его забронирует и пришлёт кнопку оплаты.",
+                  "профиле нажмите «🎫 Найти билет этому человеку».\n\n🚌 В автобусе бот сам забронирует место, как только оно появится, и пришлёт кнопку "
+                  "оплаты.\n🚆 Для поезда придут ссылка на страницу и данные, готовые для копирования.",
                   "⭐️ <b>You now have Pro!</b>\nValid: {x}\n\n<b>To start:</b>\n1. In “👤 Passengers”, create a profile for the person who needs the "
-                  "ticket.\n2. In the profile, tap “🎫 Find a ticket for this person”.\n\nAs soon as a seat appears, the bot reserves it and sends you the "
-                  "payment button."),
+                  "ticket.\n2. In the profile, tap “🎫 Find a ticket for this person”.\n\n🚌 On buses the bot reserves the seat as soon as it appears and "
+                  "sends you the payment button.\n🚆 For trains you get the page link and details ready to copy."),
     "pro_denied": ("Administrator hozircha Pro ochmadi.", "Администратор пока не открыл Pro.", "The administrator has not granted Pro for now."),
     "pro_ended": ("⭐️ Pro muddati tugadi. Qidiruvlaringiz davom etyapti, lekin endi bot faqat xabar beradi.",
                   "⭐️ Срок Pro закончился. Ваши поиски продолжаются, но теперь бот только сообщает.",
@@ -79,11 +80,13 @@ PRO: dict[str, tuple[str, str, str]] = {
     "p_what": ("✏️ <b>{name}</b>\nNimasini o'zgartirasiz?", "✏️ <b>{name}</b>\nЧто изменить?", "✏️ <b>{name}</b>\nWhat do you want to change?"),
     # profil ochish
     "pw_new": ("👤 <b>Yangi yo'lovchi</b> ({i}/{n})", "👤 <b>Новый пассажир</b> ({i}/{n})", "👤 <b>New passenger</b> ({i}/{n})"),
-    "p_consent": ("🔒 Ma'lumot shifrlab saqlanadi va faqat bron paytida chipta saytiga yuboriladi. Chipta botning umumiy hisobidan olinadi, shuning uchun "
-                  "uni administrator ham ko'ra oladi. Profilni istalgan payt o'chirasiz. Boshqa odamning ma'lumotini faqat uning roziligi bilan kiriting.",
-                  "🔒 Данные хранятся в зашифрованном виде и отправляются только на сайт билетов при бронировании. Билет оформляется с общего аккаунта "
-                  "бота, поэтому его видит и администратор. Удалить профиль можно в любой момент. Данные другого человека вводите только с его согласия.",
-                  "🔒 The data is stored encrypted and is sent only to the ticket site when booking. The ticket is issued from the bot's shared account, "
+    "p_consent": ("🔒 Ma'lumot shifrlab saqlanadi va faqat bron paytida chipta saytiga yuboriladi. Avtobus chiptasi botning umumiy hisobidan olinadi, "
+                  "shuning uchun uni administrator ham ko'ra oladi. Profilni istalgan payt o'chirasiz. Boshqa odamning ma'lumotini faqat uning roziligi "
+                  "bilan kiriting.",
+                  "🔒 Данные хранятся в зашифрованном виде и отправляются только на сайт билетов при бронировании. Автобусный билет оформляется с общего "
+                  "аккаунта бота, поэтому его видит и администратор. Удалить профиль можно в любой момент. Данные другого человека вводите только с его "
+                  "согласия.",
+                  "🔒 The data is stored encrypted and is sent only to the ticket site when booking. A bus ticket is issued from the bot's shared account, "
                   "so the administrator can see it too. You can delete the profile at any time. Enter another person's details only with their consent."),
     "pl_last": ("Familiya", "Фамилия", "Surname"),
     "pl_first": ("Ism", "Имя", "First name"),
@@ -155,31 +158,37 @@ PRO: dict[str, tuple[str, str, str]] = {
                 "📅 18 December 2026 to 21 January 2027\n🏠 For travel from the place of study home and back\n"
                 "🪪 No document copies needed, the PINFL is enough\n🚫 Not valid in SV and luxury cars\n\n"
                 "The discount applies to the fare, fees stay full: e.g. Tashkent → Baysun platzkart is 99,120 instead of 202,920 UZS."),
-    "student_over": ("🎓 <b>Talabalar chegirmasi</b>\n\nOxirgi e'lon qilingan chegirma 2027-yil 21-yanvarda tugagan. Yangisi boshlansa, sayt uni "
-                     "o'zi ko'rsatadi: bot bron paytida profilida JSHSHIR bor talabaga chegirmani baribir so'raydi.",
-                     "🎓 <b>Студенческая скидка</b>\n\nПоследняя объявленная скидка закончилась 21 января 2027 года. Если начнётся новая, сайт её "
-                     "покажет: при бронировании бот всё равно запросит скидку для студента с ПИНФЛ в профиле.",
-                     "🎓 <b>Student discount</b>\n\nThe last announced discount ended on 21 January 2027. If a new one starts, the site shows it: when "
-                     "booking, the bot still asks for the discount for a student with a PINFL in the profile."),
+    "student_over": ("🎓 <b>Talabalar chegirmasi</b>\n\nOxirgi e'lon qilingan chegirma 2027-yil 21-yanvarda tugagan. Yangisi boshlansa, saytning yo'lovchi "
+                     "shaklida «Men talabaman» belgisi chiqadi: JSHSHIR ni o'sha yerga yozasiz.",
+                     "🎓 <b>Студенческая скидка</b>\n\nПоследняя объявленная скидка закончилась 21 января 2027 года. Если начнётся новая, в форме "
+                     "пассажира на сайте появится отметка «Я студент»: ПИНФЛ вводится там.",
+                     "🎓 <b>Student discount</b>\n\nThe last announced discount ended on 21 January 2027. If a new one starts, the site's passenger form "
+                     "shows “I am a student”: enter the PINFL there."),
     "student_how": ("\n\n<b>Saytda o'zingiz olsangiz:</b> yo'lovchi ma'lumotini to'ldirgach, «Men talabaman» ni belgilab, JSHSHIR ni yozing.",
                     "\n\n<b>Если берёте сами на сайте:</b> заполните данные пассажира, отметьте «Я студент» и введите ПИНФЛ.",
                     "\n\n<b>If you buy on the site yourself:</b> fill in the passenger details, tick “I am a student” and enter the PINFL."),
-    "student_pro": ("\n\n👇 Profilda JSHSHIR bo'lsa, bot joyni darhol chegirma bilan band qiladi.",
-                    "\n\n👇 Если в профиле есть ПИНФЛ, бот сразу бронирует место со скидкой.",
-                    "\n\n👇 If the profile has a PINFL, the bot reserves the seat with the discount right away."),
+    "student_pro": ("\n\n👇 Profilga JSHSHIR ni yozib qo'ying: joy chiqqanda u nusxalanadigan ma'lumot ichida tayyor turadi. Saytda «Men talabaman» ni "
+                    "belgilab, shuni qo'yasiz.",
+                    "\n\n👇 Впишите ПИНФЛ в профиль: когда появится место, он будет среди данных для копирования. На сайте отметьте «Я студент» и вставьте "
+                    "его.",
+                    "\n\n👇 Put the PINFL in the profile: when a seat appears, it is among the details ready to copy. On the site, tick “I am a student” "
+                    "and paste it."),
     "b_student_new": ("➕ Talaba qo'shish", "➕ Добавить студента", "➕ Add a student"),
     "b_student_set": ("🎓 {x}: JSHSHIR qo'shish", "🎓 {x}: добавить ПИНФЛ", "🎓 {x}: add the PINFL"),
     "b_student_ok": ("✅ {x}: tayyor", "✅ {x}: готово", "✅ {x}: ready"),
     # --- qidiruvda yo'lovchi tanlash
-    "q_who": ("<b>Kimga bron qilay?</b>\n👇 Yo'lovchini belgilang: joy chiqishi bilan uning nomiga band qilaman. Bir nechta odam bo'lsa, har biriga "
-              "alohida joy band qilinadi. Poyezdda navbat bilan: birini to'laganingizdan keyin keyingisi.",
-              "<b>На кого бронировать?</b>\n👇 Отметьте пассажира: как только место появится, забронирую на него. Если людей несколько, каждому "
-              "бронируется отдельное место. В поезде по очереди: следующее после оплаты предыдущего.",
-              "<b>Who should I book for?</b>\n👇 Pick the passenger: as soon as a seat appears, I'll reserve it for them. For several people, each gets a "
-              "separate seat. On trains one at a time: the next one after you pay for the previous one."),
+    "q_who": ("<b>Kimga bron qilay?</b>\n👇 Yo'lovchini belgilang: avtobusda joy chiqishi bilan uning nomiga band qilaman. Bir nechta odam bo'lsa, har "
+              "biriga alohida joy band qilinadi.",
+              "<b>На кого бронировать?</b>\n👇 Отметьте пассажира: как только появится место в автобусе, забронирую на него. Если людей несколько, каждому "
+              "бронируется отдельное место.",
+              "<b>Who should I book for?</b>\n👇 Pick the passenger: as soon as a bus seat appears, I'll reserve it for them. For several people, each "
+              "gets a separate seat."),
     "no_desk": ("\n\nℹ️ Avto-bron hali ulanmagan ({x}), hozircha faqat xabar beraman.",
                 "\n\nℹ️ Автобронь пока не подключена ({x}), буду только сообщать.",
                 "\n\nℹ️ Auto-booking is not set up yet ({x}), so for now I'll only notify you."),
+    "no_rail": ("\n\n🚆 Poyezdda joyni o'zingiz band qilasiz: signal bilan aynan o'sha poyezd sahifasi va nusxalanadigan tayyor ma'lumot keladi.",
+                "\n\n🚆 В поезде место бронируете вы сами: вместе с сигналом придут страница этого поезда и данные, готовые для копирования.",
+                "\n\n🚆 On trains you reserve the seat yourself: the alert brings that exact train's page and details ready to copy."),
     "b_only_tell": ("🔔 Bron kerak emas, faqat xabar", "🔔 Без брони, только сообщать", "🔔 No booking, just notify"),
     "auto_for": ("⚡️ Avto-bron: <b>{x}</b>", "⚡️ Автобронь: <b>{x}</b>", "⚡️ Auto-booking: <b>{x}</b>"),
     "tell_auto": ("⚡️ Yangi joy chiqsa, darhol {x} nomiga band qilaman.", "⚡️ Появится место, сразу забронирую на {x}.",
@@ -187,9 +196,57 @@ PRO: dict[str, tuple[str, str, str]] = {
     "tell_now": (" Yuqoridagi joylardan birini hozir band qilish uchun «⚡️ Bron qilish» ni bosing.",
                  " Чтобы забронировать одно из мест выше прямо сейчас, нажмите «⚡️ Забронировать».",
                  " To reserve one of the seats above right now, tap “⚡️ Book”."),
+    "tell_hand": ("\n🚆 Poyezdda joyni o'zingiz band qilasiz: havola va tayyor ma'lumotni yuboraman.",
+                  "\n🚆 В поезде место бронируете сами: пришлю ссылку и готовые данные.",
+                  "\n🚆 On trains you reserve the seat yourself: I'll send the link and ready details."),
+    "tell_list": ("\n\n💡 Poyezdda ulgurish uchun yo'lovchini <a href=\"https://eticket.uzrailpass.uz/uz/cabinet/new-passenger\">saytga oldindan qo'shib "
+                  "qo'ying</a>: joy chiqqanda uni ro'yxatdan tanlaysiz, yozib o'tirmaysiz.",
+                  "\n\n💡 Чтобы успеть на поезд, <a href=\"https://eticket.uzrailpass.uz/ru/cabinet/new-passenger\">добавьте пассажира на сайт "
+                  "заранее</a>: когда появится место, выберете его из списка, вводить ничего не придётся.",
+                  "\n\n💡 To be quick on trains, <a href=\"https://eticket.uzrailpass.uz/en/cabinet/new-passenger\">add the passenger to the site in "
+                  "advance</a>: when a seat appears, you pick them from the list instead of typing."),
+    "tell_ready": ("\n\n💡 Poyezdda ulgurish uchun «🚆 Saytga oldindan qo'shish» ni bosing: joy chiqqanda hech narsa yozib o'tirmaysiz.",
+                   "\n\n💡 Чтобы успеть на поезд, нажмите «🚆 Добавить на сайт заранее»: когда появится место, вводить ничего не придётся.",
+                   "\n\n💡 To be quick on trains, tap “🚆 Add to the site in advance”: there will be nothing to type when a seat appears."),
     # --- bron
     "b_auto_on": ("👤 Avto-bron: {x}", "👤 Автобронь: {x}", "👤 Auto-booking: {x}"),
     "b_auto_off": ("👤 Avto-bronni yoqish", "👤 Включить автобронь", "👤 Turn on auto-booking"),
+    "copy_who": ("👤 <b>Kimning ma'lumoti kerak?</b>", "👤 <b>Чьи данные нужны?</b>", "👤 <b>Whose details do you need?</b>"),
+    "copy_wipe": ("\n\n🔒 Bu xabar {n} daqiqadan keyin o'zi o'chadi.",
+                  "\n\n🔒 Это сообщение само удалится через {n} минут.",
+                  "\n\n🔒 This message deletes itself in {n} minutes."),
+    "copy_student": ("\n\n🎓 Chegirma uchun saytda «Men talabaman» ni belgilab, JSHSHIR ni yozing.",
+                     "\n\n🎓 Для скидки отметьте на сайте «Я студент» и введите ПИНФЛ.",
+                     "\n\n🎓 For the discount, tick “I am a student” on the site and enter the PINFL."),
+    "copy": ("📋 <b>Bosing, nusxalanadi</b>\n\n{lines}\n\n💡 Bu odamni saytga oldindan qo'shgan bo'lsangiz, uni «saqlangan yo'lovchilar» dan tanlang: shakl "
+             "o'zi to'ladi.",
+             "📋 <b>Нажмите, чтобы скопировать</b>\n\n{lines}\n\n💡 Если этот человек уже добавлен на сайт, выберите его в «добавить из списка»: форма "
+             "заполнится сама.",
+             "📋 <b>Tap to copy</b>\n\n{lines}\n\n💡 If you've already added this person to the site, pick them in “add from list”: the form fills itself "
+             "in."),
+    "b_copy": ("📋 Yo'lovchi ma'lumoti", "📋 Данные пассажира", "📋 Passenger details"),
+    "site_id": ("Shaxsni tasdiqlovchi hujjat (UZ)", "Удостоверение личности (РУз)", "ID card (UZ)"),
+    "site_pass": ("O'zbekiston passporti", "Паспорт Узбекистана", "Passport of Uzbekistan"),
+    "ready_tip": ("\n\n🚆 Poyezd uchun «Saytga oldindan qo'shish» ni ham bosing: joy chiqqanda hech narsa yozib o'tirmaysiz.",
+                  "\n\n🚆 Для поезда нажмите ещё «Добавить на сайт заранее»: когда появится место, вводить ничего не придётся.",
+                  "\n\n🚆 For trains, tap “Add to the site in advance” too: there will be nothing to type when a seat appears."),
+    "ready_student": ("\n\n🎓 JSHSHIR ni sayt eslab qolmaydi: joy chiqqanda uni «📋 Yo'lovchi ma'lumoti» dan nusxalaysiz.",
+                      "\n\n🎓 ПИНФЛ сайт не запоминает: когда появится место, скопируете его из «📋 Данные пассажира».",
+                      "\n\n🎓 The site doesn't remember the PINFL: when a seat appears, copy it from “📋 Passenger details”."),
+    "ready": ("🚆 <b>Saytga bir marta qo'shib qo'ying</b>\n\nShunda poyezdda joy chiqqanda hech narsa yozmaysiz: bu odamni ro'yxatdan tanlaysiz, shaklni "
+              "sayt o'zi to'ldiradi.\n\n1. «🌐 Saytni ochish» ni bosib, o'z hisobingiz bilan kiring: «Yangi yo'lovchi qo'shish» sahifasi ochiladi.\n\n2. "
+              "Qiymatlarni bosib nusxalang va saytga qo'ying:\n{a}\nJins: <b>{sex}</b>\nTug'ilgan sana: <code>{birth}</code>\nHujjat turi: <b>{kind}</b>\n"
+              "Hujjat raqami: <code>{doc}</code>\n\n3. «Saqlash» ni bosing.",
+              "🚆 <b>Добавьте на сайт один раз</b>\n\nТогда, когда в поезде появится место, вводить ничего не придётся: выберете этого человека из списка, "
+              "и сайт сам заполнит форму.\n\n1. Нажмите «🌐 Открыть сайт» и войдите в свой аккаунт: откроется страница «Добавить нового пассажира».\n\n2. "
+              "Нажимайте на значения, чтобы скопировать, и вставляйте на сайт:\n{a}\nПол: <b>{sex}</b>\nДата рождения: <code>{birth}</code>\nТип "
+              "документа: <b>{kind}</b>\nНомер документа: <code>{doc}</code>\n\n3. Нажмите «Сохранить».",
+              "🚆 <b>Add this person to the site once</b>\n\nThen there is nothing to type when a train seat appears: you pick the person from the list "
+              "and the site fills in the form itself.\n\n1. Tap “🌐 Open the site” and sign in to your own account: the “Add a new passenger” page "
+              "opens.\n\n2. Tap the values to copy them and paste them on the site:\n{a}\nGender: <b>{sex}</b>\nDate of birth: <code>{birth}</code>\n"
+              "Document type: <b>{kind}</b>\nDocument number: <code>{doc}</code>\n\n3. Tap “Save”."),
+    "b_site": ("🌐 Saytni ochish", "🌐 Открыть сайт", "🌐 Open the site"),
+    "b_ready": ("🚆 Saytga oldindan qo'shish", "🚆 Добавить на сайт заранее", "🚆 Add to the site in advance"),
     "book_desk": ("Avto-bron hali ulanmagan: administrator bron hisobini ulashi kerak. Joy chiqsa, baribir yozaman.",
                   "Автобронь ещё не подключена: администратор должен подключить аккаунт. О местах всё равно напишу.",
                   "Auto-booking is not set up yet: the administrator has to connect an account. I'll still message you about seats."),

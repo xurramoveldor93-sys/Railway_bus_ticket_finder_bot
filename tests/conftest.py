@@ -21,7 +21,7 @@ from soxta import Sites, Telegram                         # noqa: E402
 
 ADMIN, ALI, VALI = 100, 200, 300
 FAST = {"BOT_TOKEN": "1:" + "A" * 35, "OWNER_ID": str(ADMIN), "MIN_EVERY": "1", "BUS_EVERY": "1", "HOT_EVERY": "1", "RAIL_EVERY": "1",
-        "GAP": "0.1", "LIGHT": "", "BACKUP": "1", "PORT": "", "KALIT": "", "BROWSER_NAME": os.environ.get("BROWSER_NAME", "chrome")}
+        "GAP": "0.1", "LIGHT": "", "BACKUP": "1", "PORT": "", "KALIT": "", "POYEZD_BRON": "1", "BROWSER_NAME": os.environ.get("BROWSER_NAME", "chrome")}
 
 
 async def serve(app) -> tuple[web.AppRunner, str]:

@@ -3,6 +3,9 @@
 Bot saytda odam bosadigan tugmalarni bosadi: hisobga kiradi, joyni tanlaydi, yo'lovchi shaklini to'ldiradi, to'lov usulini tanlaydi
 va bankning sahifasi oldida TO'XTAYDI. Chipta uchun kartani bot so'ramaydi va ko'rmaydi.
 
+Poyezdda avto-bron yoqilgan (config.py: rail_desk = True). Temir yo'l sayti kirishda reCAPTCHA v3 tekshiradi, bot
+buni kutadi va o'tadi. Login/parolni sekin, odamdek kiritadi.
+
 Hisob bitta, uni admin ulaydi. Yo'lovchining ma'lumoti har kimning o'z profilidan olinadi, kartani ham har kim o'zi kiritadi:
   * avtobus: saytning to'lov sahifasini hisobga kirmagan odam ham ocha oladi;
   * poyezd: sayt odamni bankning alohida sahifasiga yuboradi (PAGES), uni ham hisobga kirmasdan ochsa bo'ladi.
@@ -24,6 +27,7 @@ import base64
 import json
 import logging
 import re
+import secrets
 import time
 from collections import defaultdict
 from dataclasses import dataclass, replace
@@ -255,8 +259,17 @@ class BusDesk(Desk):
         if self._known(page) or await self._token(page):
             return
         await page.goto(self.base + "/login?redirect=" + quote("/faq"), wait_until="domcontentloaded")
-        await page.locator("input[type=email]").first.fill(self._login)
-        await page.locator("input[type=password]").first.fill(self._password)
+        # Emailni sekin, odamdek kiritamiz
+        email_input = page.locator("input[type=email]").first
+        await email_input.click()
+        for char in self._login:
+            await email_input.type(char, delay=50 + secrets.randbelow(50))  # 50-100ms har bir harf
+        # Parolni sekin, odamdek kiritamiz
+        password_input = page.locator("input[type=password]").first
+        await password_input.click()
+        for char in self._password:
+            await password_input.type(char, delay=50 + secrets.randbelow(50))  # 50-100ms har bir harf
+        await asyncio.sleep(0.5)  # oxirgi tugmani bosishdan oldin ozgina kutamiz
         async with page.expect_response(lambda r: "/api/v2/web/login" in r.url and r.request.method == "POST") as waiting:
             await page.locator("button.at-btn--primary.at-btn--block").first.click()
         answer = await waiting.value
@@ -449,10 +462,21 @@ class RailDesk(Desk):
             tab = page.get_by_text(re.compile(r"^\s*pochta\s*$", re.I)).first
             await tab.wait_for(state="visible")
             await tab.click()
-            await email.fill(self._login)
+            # Emailni sekin, odamdek kiritamiz
+            await email.click()
+            for char in self._login:
+                await email.type(char, delay=50 + secrets.randbelow(50))  # 50-100ms har bir harf
         else:
-            await page.locator("input[formcontrolname=phone]").fill(self._login)
-        await page.locator("input[formcontrolname=password]").first.fill(self._password)
+            phone_input = page.locator("input[formcontrolname=phone]")
+            await phone_input.click()
+            for char in self._login:
+                await phone_input.type(char, delay=50 + secrets.randbelow(50))
+        # Parolni sekin, odamdek kiritamiz
+        password_input = page.locator("input[formcontrolname=password]").first
+        await password_input.click()
+        for char in self._password:
+            await password_input.type(char, delay=50 + secrets.randbelow(50))  # 50-100ms har bir harf
+        await asyncio.sleep(0.5)  # oxirgi tugmani bosishdan oldin ozgina kutamiz
         await self._press_login(page)
         for _ in range(int(self.browser.patience / 0.3)):            # kirilganini sayt varaqqa o'zi yozadi
             if await self._token(page):
@@ -828,7 +852,7 @@ class Booker:
 
     # --- umumiy hisob
     def desk(self, mode: str) -> Desk | None:
-        pair = self.db.account(mode) or self.cfg.logins.get(mode)
+        pair = (self.db.account(mode) or self.cfg.logins.get(mode)) if mode in self.cfg.desks else None
         if not pair:
             return None
         desk = self._desks.get(mode)
@@ -1064,6 +1088,8 @@ class Booker:
     async def tick(self) -> None:
         for uid in self.db.pro_ended():
             await self.tell.plain(uid, "pro_ended")
+        for uid, msg_id in self.db.wipe_due():
+            await self.tell.delete(uid, msg_id)
         for b in self.db.held():
             left = b["until"] - time.time()
             # 1 = eslatma, 2 = to'lash yopiladi, 3 = bankdan oxirgi marta so'raymiz, 4 = saytda ham muddat tugadi

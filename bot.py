@@ -32,6 +32,7 @@ from aiohttp import web
 import admin
 import backup
 import dates
+import oauth
 import pay
 import places
 import pro
@@ -41,9 +42,10 @@ import texts
 from booking import Booker
 from config import TZ, Config, now, save_env
 from i18n import CHOOSE, LANGS, MONTH_TITLES, WEEK_SHORT, guess, t
+from oauth import GoogleUser
 from pay import PayTell
 from people import Vault
-from pro import Profile, ProTell, trip_tag, watch_keys, who_is
+from pro import Profile, ProTell, by_hand, copy_key, ready_note, trip_tag, watch_keys, who_is
 from shop import ShopTell, mention, upsell
 from sites import BERTHS, Avtoticket, Browser, Railway, SiteError, Status, Trip
 from storage import MAX_DAYS, DB, Seen, Watch
@@ -103,7 +105,9 @@ class Tell(ProTell, PayTell, ShopTell):
                          Btn(text=t(lang, "b_got"), callback_data=f"done:{w.id}")]]
         if not booking and self.booker and self.booker.can(w.user_id, trip):
             keys.insert(1, [Btn(text=t(lang, "b_book"), callback_data=f"bk:go:{w.id}:{trip_tag(trip)}", style="primary")])
-        note = t(lang, "a_booking", x=escape(who_is(self.db, w))) if booking else self.queue_note(w, trip, lang)
+        elif by_hand(self.booker, w.user_id, trip.mode):
+            keys.insert(1, copy_key(w, lang))
+        note = t(lang, "a_booking", x=escape(who_is(self.booker, w))) if booking else self.queue_note(w, trip, lang)
         msg = await self._send(w.user_id, texts.alert(w, st, n, lang, note), Kb(inline_keyboard=keys))
         return (msg.message_id if msg else None), texts.brief(w, st, lang)
 
@@ -248,9 +252,19 @@ async def picked_lang(q: CallbackQuery, state: FSMContext, db: DB, tell: Tell):
 
 
 @router.message(CommandStart())
-async def start(m: Message, state: FSMContext, tell: Tell):
+async def start(m: Message, state: FSMContext, tell: Tell, cfg: Config, db: DB):
     await state.clear()
-    await tell.ask_lang(m.from_user.id)
+    uid = m.from_user.id
+
+    # Agar Google OAuth sozlangan bo'lsa va foydalanuvchi hali ro'yxatdan o'tmagan bo'lsa
+    if cfg.google_client_id and cfg.oauth_callback_url and not db.status(uid):
+        state_val = oauth.generate_state()
+        oauth_states[state_val] = uid  # state ni saqlaymiz
+        auth_url = oauth.get_auth_url(cfg, state_val)
+        await tell._send(uid, "Google orqali ro'yxatdan o'tish uchun quyidagi tugmani bosing:",
+                        Kb(inline_keyboard=[[Btn(text="🔐 Google bilan kirish", url=auth_url, style="primary")]]))
+    else:
+        await tell.ask_lang(uid)
 
 
 @router.message(Command("lang", "til"))
@@ -270,9 +284,10 @@ def sleeping(classes: list[str]) -> bool:
 
 
 def draft(**known) -> dict:
-    """Qidiruv qoralamasi. folk: [(profil, ismi)], who: bron kimlarga, book: qaysi transportda bron ishlaydi, max: kun cheklovi."""
+    """Qidiruv qoralamasi. folk: [(profil, ismi)], who: bron kimlarga, book: qaysi transportda bron ishlaydi,
+    hand: qaysi birida odam o'zi band qiladi, max: kun cheklovi."""
     return {"step": "modes", "frm": "", "dests": [], "modes": [], "classes": [], "berths": [], "dates": [], "view": "regions", "found": [],
-            "month": f"{now():%Y-%m}", "range": None, "edit": 0, "msg": 0, "folk": [], "who": [], "book": [], "max": 31, "half": True,
+            "month": f"{now():%Y-%m}", "range": None, "edit": 0, "msg": 0, "folk": [], "who": [], "book": [], "hand": [], "max": 31, "half": True,
             **known}
 
 
@@ -399,8 +414,10 @@ def screen(d: dict, lang: str) -> tuple[str, Kb]:
                   Btn(text=t(lang, "b_only_tell"), callback_data="n:ok")]]
     else:
         ask = t(lang, "q_need")
-        if d["folk"] and (closed := [m for m in d["modes"] if m not in d["book"]]):      # profil bor, lekin admin hisob ulamagan
+        if d["folk"] and (closed := [m for m in d["modes"] if m not in (*d["book"], *d["hand"])]):      # profil bor, lekin admin hisob ulamagan
             ask += t(lang, "no_desk", x=t(lang, "and").join(t(lang, m) for m in closed))
+        if d["folk"] and set(d["modes"]) & set(d["hand"]):
+            ask += t(lang, "no_rail")
         keys = [[Btn(text=str(n), callback_data=f"n:n:{n}") for n in range(1, 5)]]
     if steps(d).index(step) and not foot:
         foot.append(Btn(text=t(lang, "back"), callback_data="n:back"))
@@ -437,6 +454,7 @@ async def begin(tell: Tell, uid: int, state: FSMContext, lang: str):
     if tell.booker and db.can(uid, "auto"):
         folk = db.people(uid)
         known |= {"folk": [(p.id, p.short) for p in folk], "book": [m for m in ("train", "bus") if tell.booker.desk(m)],
+                  "hand": [m for m in ("train", "bus") if m not in tell.booker.cfg.desks],
                   "who": [p.id for p in folk if p.id == db.active(uid)]}
     await leave(tell, uid, state)
     await state.set_state(New.draft)
@@ -665,7 +683,7 @@ def watch_kb(w: Watch, watcher: Watcher, lang: str) -> Kb:
 
 
 async def show_check(m: Message, w: Watch, watcher: Watcher, lang: str, only_key: str = "") -> None:
-    new_one, shown, who = w.id in watcher.checking, time.monotonic(), who_is(watcher.db, w)
+    new_one, shown, who = w.id in watcher.checking, time.monotonic(), who_is(watcher.booker, w)
     head = texts.head(w, lang, who)
     wait = await m.answer(f"{head}\n\n{texts.searching({x: (0, 1) for x in w.modes}, lang)}")
 
@@ -690,10 +708,13 @@ async def show_check(m: Message, w: Watch, watcher: Watcher, lang: str, only_key
     foot = ""
     if new_one:
         foot = "\n\n" + (t(lang, "tell_auto", x=escape(who)) if who else t(lang, "tell"))
+        if who and any(by_hand(watcher.booker, w.user_id, m) for m in w.modes):
+            foot += t(lang, "tell_hand")
         if (slow := watcher.pace(w)) >= 75:
             foot += t(lang, "tell_slow", x=texts.pace(slow, lang))
         if who and any(free_for(w, st) >= w.need for st in found):
             foot += t(lang, "tell_now")
+        foot += ready_note(w, watcher, lang)
     await wait.edit_text(f"{texts.head(w, lang, who)}\n\n{texts.report(w, found, problems, lang)}{foot}",
                          reply_markup=watch_kb(w, watcher, lang))
 
@@ -715,13 +736,13 @@ async def check_now(m: Message, uid: int, items: list[Watch], watcher: Watcher, 
 
 @router.message(Command("list", "kuzatuvlar"))
 @router.message(F.text.in_(LIST))
-async def list_watches(m: Message, state: FSMContext, db: DB, lang: str, kb: ReplyKeyboardMarkup):
+async def list_watches(m: Message, state: FSMContext, db: DB, booker: Booker, lang: str, kb: ReplyKeyboardMarkup):
     await state.clear()
     items = db.watches(m.from_user.id)
     if not items:
         return await m.answer(t(lang, "empty"), reply_markup=kb)
     await m.answer(f"<b>{t(lang, 'mine')}</b>", reply_markup=Kb(inline_keyboard=[
-        [Btn(text=("⏸ " if w.paused else "") + texts.title(w, lang) + (f" · {who}" if (who := who_is(db, w)) else ""),
+        [Btn(text=("⏸ " if w.paused else "") + texts.title(w, lang) + (f" · {who}" if (who := who_is(booker, w)) else ""),
              callback_data=f"w:open:{w.id}")] for w in items]))
 
 
@@ -745,7 +766,7 @@ async def watch_action(q: CallbackQuery, state: FSMContext, db: DB, watcher: Wat
         await q.answer()
         mark = t(lang, "is_paused" if w.paused else "is_active")
         body = "" if w.paused else texts.report(w, watcher.known(w), {}, lang, final=False)
-        await q.message.answer(f"{texts.head(w, lang, who_is(db, w))}\n\n{mark}\n\n{body}", reply_markup=watch_kb(w, watcher, lang))
+        await q.message.answer(f"{texts.head(w, lang, who_is(watcher.booker, w))}\n\n{mark}\n\n{body}", reply_markup=watch_kb(w, watcher, lang))
     elif action == "check":
         await q.answer()
         await check_now(q.message, w.user_id, [w], watcher, lang)
@@ -943,9 +964,46 @@ async def login(cfg: Config) -> Bot:
             await asyncio.sleep(15)
 
 
-async def answer_port(port: int) -> None:
+# OAuth state saqlash uchun global o'zgaruvchi
+oauth_states: dict[str, int] = {}  # state -> telegram user_id
+
+
+async def answer_port(port: int, cfg: Config, db: DB, tell: Tell) -> None:
     """Ayrim serverlar dastur port ochishini kutadi. Bu sahifa faqat bot ishlayotganini bildiradi."""
     app = web.Application()
+
+    # OAuth callback handler
+    if cfg.google_client_id and cfg.oauth_callback_url:
+
+        def on_auth(user: GoogleUser, state: str) -> None:
+            """Google orqali kirgan foydalanuvchini qayta ishlaydi."""
+            uid = oauth_states.pop(state, None)
+            if uid is None:
+                log.warning("OAuth state topilmadi: %s", state)
+                return
+
+            # Foydalanuvchini yangilaymiz yoki yaratamiz
+            existing = db.user(uid)
+            if existing:
+                db.set_user(uid, user.name, existing["status"])
+                db.touch(uid, user.name, user.email)
+            else:
+                db.set_user(uid, user.name, "ok")
+                db.touch(uid, user.name, user.email)
+
+            # Agar bu birinchi foydalanuvchi bo'lsa, admin qilamiz
+            if not db.owner():
+                db.set_user(uid, user.name, "owner")
+                log.info("Bot egasi (Google OAuth): %s (%s)", user.name, uid)
+
+            # Foydalanuvchiga xabar yuboramiz
+            try:
+                tell.menu(uid, "ready")
+            except Exception as e:
+                log.error("OAuth'dan keyin xabar yuborilmadi: %s", e)
+
+        oauth.setup_oauth_routes(app, cfg, on_auth)
+
     app.router.add_get("/{path:.*}", lambda _: web.Response(text="Bot ishlayapti"))
     runner = web.AppRunner(app, access_log=None)
     await runner.setup()
@@ -973,8 +1031,6 @@ async def main() -> None:
                                                       encoding="utf-8")])
     logging.Formatter.converter = lambda _, ts: datetime.fromtimestamp(ts, TZ).timetuple()     # jurnalda ham Toshkent vaqti
     logging.getLogger("aiogram.event").setLevel(logging.WARNING)
-    if cfg.port:
-        await answer_port(cfg.port)           # server dastur yonganini darhol bilsin
     bot = await login(cfg)
     me = await bot.me()
     path, copy, keep = cfg.data_dir / "bot.db", 0, cfg.backup and cfg.owner_id
@@ -987,6 +1043,9 @@ async def main() -> None:
     tell = Tell(bot, db, cfg)
     booker = tell.booker = Booker(cfg, db, browser, tell)
     watcher = Watcher(cfg, db, Avtoticket(browser, cfg.avto_url), Railway(browser, cfg.rail_url), tell, booker)
+
+    if cfg.port:
+        await answer_port(cfg.port, cfg, db, tell)  # server dastur yonganini darhol bilsin
 
     dp = Dispatcher(db=db, cfg=cfg, watcher=watcher, tell=tell, booker=booker)
     dp.message.outer_middleware(Access())

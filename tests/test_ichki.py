@@ -4,6 +4,7 @@ from __future__ import annotations
 import re
 import time
 from collections import Counter
+from dataclasses import replace
 from datetime import date, timedelta
 from string import Formatter
 
@@ -215,7 +216,7 @@ async def test_hamma_oyna_va_xabarlar_uch_tilda(db, tmp_path, monkeypatch, day, 
     from storage import Seen
 
     monkeypatch.setenv("DATA_DIR", str(tmp_path))
-    cfg = Config.load()
+    cfg = replace(Config.load(), rail_desk=True)
     for uid in (1, 2):
         db.set_lang(uid, f"<b>Odam{uid}", lang)
     db.set_user(2, "<b>Odam2", "ok")
@@ -234,7 +235,8 @@ async def test_hamma_oyna_va_xabarlar_uch_tilda(db, tmp_path, monkeypatch, day, 
     bus = Status(Trip("bus", "0-1", "20:00 Toshkent - Termiz", leave, None, 4, 205000, "YUTONG", "https://s/tickets/1/2/3/4/0",
                       names=("Toshkent - Termiz", "Ташкент - Термез", "Tashkent - Termez")), 2, (3, 4), held=2)
 
-    views = [admin.panel(db, cfg, lang), admin.users_view(db, 0, lang), admin.user_view(db, 2, lang), admin.user_view(db, 1, lang),
+    views = [admin.desk_view(db, replace(cfg, rail_desk=False), lang), (pro.copy_view(p, lang), None), (pro.ready_view(p, lang), None),
+             pro.card(db, p, 2, lang, True), admin.panel(db, cfg, lang), admin.users_view(db, 0, lang), admin.user_view(db, 2, lang), admin.user_view(db, 1, lang),
              admin.prices_view(db, lang), admin.services_view(db, lang), admin.desk_view(db, cfg, lang), shop.plan_view(db, 1, lang),
              shop.plan_view(db, 2, lang), shop.upsell(lang), pro.people_view(db, 2, lang), pro.people_view(db, 1, lang), pro.card(db, p, 2, lang),
              *(support.guide_view(x, lang) for x in ("", *PAGES)),
@@ -247,6 +249,19 @@ async def test_hamma_oyna_va_xabarlar_uch_tilda(db, tmp_path, monkeypatch, day, 
                                     "phone": "+998907654321", "student": True, "pinfl": "43103055550017"}, "step": step, "only": "", "fixed": False,
                               "error": "xato", "doubt": ""}, lang) for step in (*pro.FIELDS, "check")]
 
+    assert p.pinfl in pro.copy_view(p, lang) and p.pinfl not in pro.copy_view(replace(p, student=False), lang)
+    # saytga oldindan qo'shish: JSHSHIR ni sayt saqlamaydi, shuning uchun u yerda yo'q; maslahat faqat poyezdni odam o'zi band qiladigan holatda
+    assert p.doc in pro.ready_view(p, lang) and p.pinfl not in pro.ready_view(p, lang)
+    assert "ПИНФЛ" in pro.ready_view(p, lang) or "JSHSHIR" in pro.ready_view(p, lang) or "PINFL" in pro.ready_view(p, lang)
+    assert pro.ready_note(w, watcher, lang) == ""
+    booker.cfg = replace(cfg, rail_desk=False)
+    page = f"https://eticket.uzrailpass.uz/{lang}/cabinet/new-passenger"
+    alone = db.add_watch(1, "toshkent", "termiz", ["train"], [day(2)])                # odam 1: profili yo'q
+    assert page not in pro.ready_note(w, watcher, lang) and i18n.t(lang, "b_ready") in pro.ready_note(w, watcher, lang)
+    assert page in pro.ready_note(alone, watcher, lang) and pro.ready_note(db.add_watch(1, "toshkent", "termiz", ["bus"], [day(2)]), watcher, lang) == ""
+    views += [(pro.ready_note(x, watcher, lang), None) for x in (w, alone)] + [("", bot.watch_kb(w, watcher, lang))]
+    assert f"p:site:{p.id}" in [k.callback_data for row in bot.watch_kb(w, watcher, lang).inline_keyboard for k in row]
+    booker.cfg = cfg
     for st in (train, bus):
         for booking in (False, True):
             await tell.alert(w, st, 1 + booking, booking)
@@ -278,7 +293,8 @@ async def test_hamma_oyna_va_xabarlar_uch_tilda(db, tmp_path, monkeypatch, day, 
 
     said = [t for t, _ in views] + [str(v.get("text") or v.get("caption") or (a[1] if len(a) > 1 else "")) for _, a, v in fake.sent]
     said += [i18n.t(lang, f"page_{x}", t="12:00") for x in ("local", "foreign", "only_local", "only_foreign", "none")]
-    said += [i18n.t(lang, x, t="12:00", no="", title="x", seat="y") for x in ("a_queue", "a_queue_own", "drop_none", "dropped", "not_paid_late", "hold_over")]
+    said += [i18n.t(lang, x, t="12:00", no="", title="x", seat="y") for x in ("a_queue", "a_queue_own", "drop_none", "dropped", "not_paid_late", "hold_over",
+                                                                                "copy_who", "no_rail", "tell_hand", "ready_tip")]
     assert len(said) > 95
     for text in said:
         assert not re.search(r"\{\w*\}", text), text

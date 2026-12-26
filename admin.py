@@ -76,7 +76,7 @@ def panel(db: DB, cfg: Config, lang: str) -> tuple[str, Kb]:
              w=len(db.watches(active=True)), sum=sums(db.income(month_start()), lang))
     if not db.conf["card"]:
         text += t(lang, "adm_card")
-    if missing := [t(lang, m) for m in ("train", "bus") if not (db.account(m) or cfg.logins.get(m))]:
+    if missing := [t(lang, m) for m in cfg.desks if not (db.account(m) or cfg.logins.get(m))]:
         text += t(lang, "adm_desk", x=", ".join(missing))
     key = lambda name, action, **v: Btn(text=t(lang, name, **v), callback_data=f"adm:{action}")
     todo = [[Btn(text=t(lang, name, n=n), callback_data=f"adm:{act}", style="success")]
@@ -156,7 +156,7 @@ async def action(q: CallbackQuery, state: FSMContext, db: DB, tell, watcher: Wat
     elif name == "desk":
         await state.clear()
         await show(desk_view(db, cfg, lang))
-    elif name == "acc" and rest[0] in ("train", "bus"):
+    elif name == "acc" and rest[0] in cfg.desks:
         await state.set_state(Edit.login)
         await state.set_data({"mode": rest[0]})
         forgot = f"{cfg.rail_url}/{lang}/auth/forgot" if rest[0] == "train" else f"{cfg.avto_url}/forgot-password"
@@ -277,12 +277,12 @@ def hidden(login: str) -> str:
 
 def desk_view(db: DB, cfg: Config, lang: str) -> tuple[str, Kb]:
     lines, keys = {}, []
-    for mode in ("train", "bus"):
+    for mode in cfg.desks:
         pair = db.account(mode) or cfg.logins.get(mode)
         lines[mode] = f"<b>{escape(hidden(pair[0]))}</b> ✅" if pair else t(lang, "desk_none")
         keys.append([Btn(text=t(lang, f"b_desk_{mode}"), callback_data=f"adm:acc:{mode}", style=None if pair else "primary"),
                      *([Btn(text=t(lang, "b_acc_off"), callback_data=f"adm:accoff:{mode}")] if db.account(mode) else [])])
-    return t(lang, "desk", **lines), Kb(inline_keyboard=[*keys, *back(lang).inline_keyboard])
+    return t(lang, "desk" if cfg.rail_desk else "desk_bus", **lines), Kb(inline_keyboard=[*keys, *back(lang).inline_keyboard])
 
 
 @router.message(Edit.login, F.text, ~F.text.in_(MENU_TEXTS), ~F.text.startswith("/"))
