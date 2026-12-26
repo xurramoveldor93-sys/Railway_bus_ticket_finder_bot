@@ -952,7 +952,7 @@ async def login(cfg: Config) -> Bot:
             await asyncio.sleep(15)
 
 
-async def answer_port(port: int, cfg: Config, db: DB, tell: Tell) -> None:
+async def answer_port(port: int) -> None:
     """Ayrim serverlar dastur port ochishini kutadi. Bu sahifa faqat bot ishlayotganini bildiradi."""
     app = web.Application()
     app.router.add_get("/{path:.*}", lambda _: web.Response(text="Bot ishlayapti"))
@@ -982,6 +982,8 @@ async def main() -> None:
                                                       encoding="utf-8")])
     logging.Formatter.converter = lambda _, ts: datetime.fromtimestamp(ts, TZ).timetuple()     # jurnalda ham Toshkent vaqti
     logging.getLogger("aiogram.event").setLevel(logging.WARNING)
+    if cfg.port:
+        await answer_port(cfg.port)           # server dastur yonganini darhol bilsin
     bot = await login(cfg)
     me = await bot.me()
     path, copy, keep = cfg.data_dir / "bot.db", 0, cfg.backup and cfg.owner_id
@@ -994,9 +996,6 @@ async def main() -> None:
     tell = Tell(bot, db, cfg)
     booker = tell.booker = Booker(cfg, db, browser, tell)
     watcher = Watcher(cfg, db, Avtoticket(browser, cfg.avto_url), Railway(browser, cfg.rail_url), tell, booker)
-
-    if cfg.port:
-        await answer_port(cfg.port, cfg, db, tell)  # server dastur yonganini darhol bilsin
 
     dp = Dispatcher(db=db, cfg=cfg, watcher=watcher, tell=tell, booker=booker)
     dp.message.outer_middleware(Access())

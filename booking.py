@@ -419,6 +419,7 @@ async def chair_off(page) -> None:
 # ---------------------------------------------------------------- poyezd
 
 SIDE_FROM = 37          # plaskartda 37-54 yon joylar
+RAIL_KEY_DELAY_MS = 100  # ruxsatli UI avtomatlashtirishda klaviatura hodisalari oralig'i
 
 
 def berth_of(kind: str, seat: int) -> str:
@@ -487,104 +488,84 @@ class RailDesk(Desk):
         until = await self._until(page)
         return until == 0 or until > time.time() + SPARE
 
-    async def _random_mouse_move(self, page) -> None:
-        """Sahifada random mouse harakati qiladi - odamdek ko'rinadi."""
-        try:
-            viewport = page.viewport_size
-            if viewport:
-                x = secrets.randbelow(viewport["width"])
-                y = secrets.randbelow(viewport["height"])
-                await page.mouse.move(x, y)
-                await asyncio.sleep(0.1 + secrets.randbelow(20) / 100)  # 100-300ms
-        except:
-            pass
+    async def _type_login_value(self, field, value: str) -> None:
+        """Login maydoni bo'shligini tekshirib, matnni klaviatura hodisalari bilan kiritadi."""
+        await field.wait_for(state="visible")
+        await field.click()
+        await field.fill("")
+        await field.press_sequentially(str(value), delay=RAIL_KEY_DELAY_MS)
 
     async def _sign_in(self, page) -> None:
         if self._known(page) or await self._token(page):
             return
+
         await page.goto(self.base + "/uz/auth/login", wait_until="domcontentloaded")
-        await asyncio.sleep(1 + secrets.randbelow(100) / 100)  # 1-2 sahifa yuklanishini kutamiz
+        await asyncio.sleep(0.8)  # sahifaning login elementlari tayyor bo'lishi uchun
 
-        # Sahifani ozgina scroll qilamiz
-        try:
-            await page.evaluate("window.scrollBy(0, 50)")
-            await asyncio.sleep(0.2)
-            await page.evaluate("window.scrollBy(0, -50)")
-        except:
-            pass
-
-        email = page.locator("input[formcontrolname=email]")
-        if "@" in self._login:                                       # odatda telefon bo'limi ochiq turadi
+        if "@" in self._login:
+            # Sayt odatda telefon bo'limini ochadi; email ishlatilsa, email bo'limini tanlaymiz.
             tab = page.get_by_text(re.compile(r"^\s*pochta\s*$", re.I)).first
             await tab.wait_for(state="visible")
-            # Tugma bosishdan oldin mouse harakati
-            await self._random_mouse_move(page)
-            await asyncio.sleep(0.3)
             await tab.click()
             await asyncio.sleep(0.2)
-            # Emailni sekin, odamdek kiritamiz
-            await email.click()
-            await asyncio.sleep(0.1)
-            for char in self._login:
-                await email.type(char, delay=80 + secrets.randbelow(70))  # 80-150ms har bir harf
-                if secrets.randbelow(10) == 0:  # 10% ehtimollik bilan ozgina to'xtatamiz
-                    await asyncio.sleep(0.1)
+            login_input = page.locator("input[formcontrolname=email]").first
         else:
-            phone_input = page.locator("input[formcontrolname=phone]")
-            await self._random_mouse_move(page)
-            await asyncio.sleep(0.3)
-            await phone_input.click()
-            await asyncio.sleep(0.2)
-            for char in self._login:
-                await phone_input.type(char, delay=80 + secrets.randbelow(70))
-                if secrets.randbelow(10) == 0:
-                    await asyncio.sleep(0.1)
+            login_input = page.locator("input[formcontrolname=phone]").first
 
-        # Parolni sekin, odamdek kiritamiz
+        await self._type_login_value(login_input, self._login)
+        await asyncio.sleep(0.35)
+
         password_input = page.locator("input[formcontrolname=password]").first
-        await self._random_mouse_move(page)
-        await asyncio.sleep(0.3)
-        await password_input.click()
-        await asyncio.sleep(0.2)
-        for char in self._password:
-            await password_input.type(char, delay=80 + secrets.randbelow(70))  # 80-150ms har bir harf
-            if secrets.randbelow(10) == 0:
-                await asyncio.sleep(0.1)
+        await self._type_login_value(password_input, self._password)
+        await asyncio.sleep(0.5)
 
-        # Login tugmasini bosishdan oldin
-        await asyncio.sleep(0.5 + secrets.randbelow(50) / 100)  # 0.5-1s kutamiz
+        # Loginni faqat saytning o'z tekshiruvi tayyor bo'lgach yuboramiz.
         await self._press_login(page)
-        for _ in range(int(self.browser.patience / 0.3)):            # kirilganini sayt varaqqa o'zi yozadi
+        for _ in range(int(self.browser.patience / 0.3)):
             if await self._token(page):
                 log.info("eticket.uzrailpass.uz: hisobga kirildi")
-                await asyncio.sleep(1)                               # sayt hisob ma'lumotini ham olib ulgursin
-                await self.browser.remember(self.tab, self.base, ("token", "userId", "username", "user"), await self._until(page))
+                await asyncio.sleep(1)
+                await self.browser.remember(
+                    self.tab, self.base,
+                    ("token", "userId", "username", "user"),
+                    await self._until(page),
+                )
                 return
             await asyncio.sleep(0.3)
         raise no_entry("sayt javob bermadi")
 
     async def _press_login(self, page) -> None:
-        """"KIRISH" ni bosadi va saytning javobini o'qiydi. Rad etilsa, BookError."""
-        check = ""
-        for again in (True, False):
-            check = await self._checked(page, check)
-            try:
-                async with page.expect_response(lambda r: urlsplit(r.url).path.endswith("/api/v1/auth/login") and r.request.method == "POST") as waiting:
-                    await page.locator("form button[type=submit]").first.click()
-                answer = await waiting.value
-            except PlaywrightTimeout:
-                if await self._challenge(page):
-                    raise BookError("be_human", site=True) from None
-                raise
-            if answer.status < 400:
-                return
-            if answer.status == 429:
-                raise SiteBlocked("x_often")
-            body = await body_of(answer)
-            if not any(isinstance(x, dict) and x.get("field") == "recaptcha" for x in body.get("errors") or ()):
-                raise no_entry(said(body) or f"HTTP {answer.status}")
-            log.info("eticket.uzrailpass.uz: ko'rinmas tekshiruv o'tmadi%s", ", sayt so'raganidek yana bir marta urinaman" if again else "")
-        raise BookError("be_robot", site=True)
+        """Sayt tekshiruvi tayyor bo'lsa, login so'rovini bir marta yuboradi."""
+        check = await self._checked(page, "")
+        if not check:
+            # Tekshiruv signali kelmagan bo'lsa, uni chetlab o'tmaymiz.
+            raise BookError("be_robot", site=True)
+
+        try:
+            async with page.expect_response(
+                lambda r: urlsplit(r.url).path.endswith("/api/v1/auth/login")
+                and r.request.method == "POST"
+            ) as waiting:
+                await page.locator("form button[type=submit]").first.click()
+            answer = await waiting.value
+        except PlaywrightTimeout:
+            if await self._challenge(page):
+                raise BookError("be_human", site=True) from None
+            raise
+
+        if answer.status < 400:
+            return
+        if answer.status == 429:
+            raise SiteBlocked("x_often")
+
+        body = await body_of(answer)
+        if any(
+            isinstance(item, dict) and item.get("field") == "recaptcha"
+            for item in (body.get("errors") or ())
+        ):
+            # Sayt robot tekshiruvini rad etdi: avtomatik takrorlash yo'q.
+            raise BookError("be_robot", said(body), site=True)
+        raise no_entry(said(body) or f"HTTP {answer.status}")
 
     async def _checked(self, page, old: str) -> str:
         """Sayt kirishdan oldin ko'rinmas tekshiruvini o'tkazadi va natijasini varaqqa `captcha` nomi bilan yozadi. Kuchsiz serverda bu

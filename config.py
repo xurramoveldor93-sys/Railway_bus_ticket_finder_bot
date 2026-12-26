@@ -33,8 +33,9 @@ def save_env(key: str, value: str) -> None:
     os.environ[key] = value
 
 
-def _yes(key: str) -> bool:
-    return os.environ.get(key, "").strip().lower() in ("1", "true", "yes", "ha")
+def _yes(key: str, default: bool = False) -> bool:
+    fallback = "1" if default else ""
+    return os.environ.get(key, fallback).strip().lower() in ("1", "true", "yes", "ha")
 
 
 def _login(prefix: str) -> tuple[str, str] | None:
@@ -110,5 +111,5 @@ class Config:
             window=_yes("OYNA"),
             key=env("KALIT", "").strip(),
             logins={mode: pair for mode, prefix in (("bus", "AVTO"), ("train", "POYEZD")) if (pair := _login(prefix))},
-            rail_desk=_yes("POYEZD_BRON"),
+            rail_desk=_yes("POYEZD_BRON", default=True),  # standart yoqilgan; POYEZD_BRON=0 bilan o'chiriladi
         )
