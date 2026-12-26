@@ -21,7 +21,7 @@ from soxta import Sites, Telegram                         # noqa: E402
 
 ADMIN, ALI, VALI = 100, 200, 300
 FAST = {"BOT_TOKEN": "1:" + "A" * 35, "OWNER_ID": str(ADMIN), "MIN_EVERY": "1", "BUS_EVERY": "1", "HOT_EVERY": "1", "RAIL_EVERY": "1",
-        "GAP": "0.1", "LIGHT": "", "BACKUP": "1", "PORT": "", "KALIT": "", "POYEZD_BRON": "1", "BROWSER_NAME": os.environ.get("BROWSER_NAME", "chrome")}
+        "GAP": "0.1", "LIGHT": "", "BACKUP": "1", "PORT": "", "KALIT": "", "BROWSER_NAME": os.environ.get("BROWSER_NAME", "chrome")}
 
 
 async def serve(app) -> tuple[web.AppRunner, str]:
@@ -51,10 +51,9 @@ class World:
         import admin
         import bot
         import pay
-        import pro
-        import shop
+        import profiles
         import support
-        for module in (support, pay, shop, pro, admin, bot):
+        for module in (support, pay, profiles, admin, bot):
             module.router._parent_router = None           # bitta dasturda ikkinchi marta yoqish uchun
         if fresh:
             for f in (self.folder / "data").glob("bot.db*"):
@@ -97,8 +96,10 @@ class World:
         await self.tg.press(uid, lang)
         await self.tg.see(uid, "Nimada borasiz?", after=n)
 
-    async def pro(self, uid: int) -> None:
-        self.db.set_pro(uid, time.time() + 86400 * 30)
+    def member(self, uid: int, lang: str = "uz") -> None:
+        """Tilni tanlab bo'lgan foydalanuvchi: suhbatsiz, to'g'ridan-to'g'ri bazada (ko'p odam kerak bo'lgan sinovlar uchun)."""
+        self.db.set_lang(uid, f"Odam{uid}", lang)
+        self.db.set_user(uid, f"Odam{uid}", "ok")
 
     async def until(self, check, what: str, timeout: float = 20):
         end = time.monotonic() + timeout

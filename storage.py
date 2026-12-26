@@ -1,4 +1,4 @@
-"""SQLite: foydalanuvchilar, kuzatuvlar, yo'lovchi profillari, bronlar va qaysi joy haqida xabar berilgani."""
+"""SQLite: foydalanuvchilar, kuzatuvlar, yo'lovchi profillari, qaysi joy haqida xabar berilgani va harakatlar jurnali."""
 from __future__ import annotations
 
 import json
@@ -9,7 +9,7 @@ from pathlib import Path
 
 from config import now
 from people import Person, Vault
-from settings import Settings
+from settings import PERSONAL, Settings, after
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY, name TEXT, status TEXT, created REAL, lang TEXT DEFAULT '');
@@ -27,25 +27,39 @@ CREATE TABLE IF NOT EXISTS bookings(
   seat TEXT, order_id TEXT, url TEXT, amount INTEGER, state TEXT, until REAL, msg_id INTEGER, reminded INTEGER DEFAULT 0,
   created REAL);
 CREATE TABLE IF NOT EXISTS accounts(user_id INTEGER, mode TEXT, data TEXT, created REAL, PRIMARY KEY(user_id, mode));
-CREATE TABLE IF NOT EXISTS payments(
-  id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER, days INTEGER, amount INTEGER, state TEXT, file TEXT, created REAL,
-  done REAL);
+CREATE TABLE IF NOT EXISTS opened(user_id INTEGER, day TEXT, n INTEGER DEFAULT 0, PRIMARY KEY(user_id, day));
 CREATE TABLE IF NOT EXISTS wipe(user_id INTEGER, msg_id INTEGER, at REAL);
 CREATE TABLE IF NOT EXISTS questions(id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER, admin_msg INTEGER, created REAL,
   answered INTEGER DEFAULT 0);
+CREATE TABLE IF NOT EXISTS events(id INTEGER PRIMARY KEY AUTOINCREMENT, at REAL, user_id INTEGER, kind TEXT, detail TEXT DEFAULT '');
+CREATE INDEX IF NOT EXISTS events_user ON events(user_id, id);
+CREATE TABLE IF NOT EXISTS daily(day TEXT, kind TEXT, n INTEGER DEFAULT 0, PRIMARY KEY(day, kind));
 """
+# Eski versiyalarning jadvali (payments) va ustunlari (pro_until, pro_ask) bazada qolsa, ularga tegilmaydi.
 
 # keyingi versiyalarda qo'shilgan ustunlar: eski baza ochilganda o'zi to'ldiriladi
-ADDED = {"users": {"lang": "TEXT DEFAULT ''", "pro_until": "REAL DEFAULT 0", "person": "INTEGER DEFAULT 0",
-                   "pro_ask": "REAL DEFAULT 0", "username": "TEXT DEFAULT ''", "last": "REAL DEFAULT 0"},
+ADDED = {"users": {"lang": "TEXT DEFAULT ''", "person": "INTEGER DEFAULT 0", "username": "TEXT DEFAULT ''", "last": "REAL DEFAULT 0",
+                   "day_limit": "INTEGER DEFAULT -1"},          # shu odamning kunlik cheklovi: -1 = hamma qatori, 0 = cheksiz
          "watches": {"berths": "TEXT DEFAULT '[]'", "person": "INTEGER DEFAULT 0"},
          "seen": {"since": "REAL DEFAULT 0"},
-         # page: shu bronga berilgan to'lov sahifalari (vergul bilan, oxirgisi hozirgisi), bank: bankdagi to'lov raqami (booking.py),
-         # msgs: to'lash tugmasi bor boshqa xabarlar (msg_id dan tashqari)
+         # msgs: to'lash tugmasi bor boshqa xabarlar (msg_id dan tashqari); pay_id, page, bank: eski versiyadan qolgan ustunlar
          "bookings": {"pay_id": "TEXT DEFAULT ''", "page": "TEXT DEFAULT ''", "bank": "TEXT DEFAULT ''", "msgs": "TEXT DEFAULT ''"}}
-FOREVER = -1            # Pro muddatsiz
 SHARED = 0              # bron hisobi bitta, hamma uchun umumiy: accounts jadvalida shu raqam bilan turadi
-MAX_WATCHES, MAX_DAYS = 15, 31      # Pro uchun ham shundan oshmaydi: saytga ortiqcha so'rov ketmasin
+MAX_DAYS = 31           # bitta qidiruvda bundan ko'p kun bo'lmaydi: saytga ortiqcha so'rov ketmasin
+
+# Harakatlar jurnali. Nomlari i18n_admin.py da: ev_join, ev_signal, ...
+KINDS = ("join", "lang", "menu", "tap", "text", "watch_add", "watch_del", "watch_pause", "watch_resume", "watch_days", "watch_filter",
+         "watch_end", "watch_full", "check", "signal", "remind", "seen", "got", "book", "booked", "book_fail", "paid", "unpaid",
+         "person_add", "person_edit", "person_del", "copy", "ask", "answer", "block", "unblock", "limit", "desk", "left")
+GROUPS = {"all": (),
+          "sig": ("signal", "remind", "seen", "got"),
+          "find": ("watch_add", "watch_del", "watch_pause", "watch_resume", "watch_days", "watch_filter", "watch_end", "watch_full", "check"),
+          "book": ("book", "booked", "book_fail", "paid", "unpaid", "desk"),
+          "ppl": ("join", "lang", "left", "block", "unblock", "limit", "person_add", "person_edit", "person_del", "copy"),
+          "talk": ("ask", "answer"),
+          "tap": ("menu", "tap", "text")}
+QUIET = ("signal", "remind", "watch_end", "left", "booked", "book_fail", "paid", "unpaid")     # bot o'zi qilgani: odamning faolligi emas
+KEEP_DAYS, KEEP_ROWS = 60, 50_000   # jurnal shundan eski yoki ko'p bo'lsa, eskisi o'chadi (kunlik sanoq qoladi): baza Telegramga sig'sin
 
 
 @dataclass
@@ -61,7 +75,11 @@ class Watch:
     classes: list[str] = field(default_factory=list)   # faqat shu vagon turlari (bo'sh = hammasi)
     paused: bool = False
     berths: list[str] = field(default_factory=list)    # down | up | side_down | side_up (bo'sh = farqi yo'q)
-    person: int = 0                                    # avto-bron kimning nomiga (0 = faqat xabar)
+    person: int = 0                                    # eski versiyadan: qaysi yo'lovchi uchun ochilgan (0 = aytilmagan)
+
+    def copy(self) -> "Watch":
+        return Watch(self.id, self.user_id, self.frm, self.dest, list(self.modes), list(self.dates), self.need, list(self.only),
+                     list(self.classes), self.paused, list(self.berths), self.person)
 
 
 @dataclass
@@ -84,14 +102,17 @@ class DB:
     def __init__(self, path: Path | str, vault: Vault | None = None):
         self.path, self.vault = path, vault
         self._people: dict[int, Person | None] = {}      # ochilgan profillar (har safar shifrdan chiqarmaslik uchun)
+        self._watches: tuple[int, list[tuple[Watch, bool]]] | None = None      # kuzatuvlar keshi: (baza versiyasi, [(kuzatuv, faolmi)])
         self.c = sqlite3.connect(path, isolation_level=None)
         self.c.row_factory = sqlite3.Row
         self.c.execute("PRAGMA journal_mode=WAL")
+        self.c.execute("PRAGMA synchronous=NORMAL")      # WAL bilan xavfsiz, har bir yozuvda diskni kutib o'tirmaydi
         self.prepare()
 
     def prepare(self) -> None:
         """Jadvallarni yaratadi yoki eski bazani yangi ko'rinishga keltiradi (baza tiklangandan keyin ham chaqiriladi)."""
         self._people.clear()
+        self._watches = None
         self.c.executescript(SCHEMA)
         for table, columns in ADDED.items():
             have = {r["name"] for r in self.c.execute(f"PRAGMA table_info({table})")}
@@ -113,6 +134,7 @@ class DB:
     def set_user(self, uid: int, name: str, status: str) -> None:
         self.c.execute("INSERT INTO users(id,name,status,created) VALUES(?,?,?,?) ON CONFLICT(id) DO UPDATE SET "
                        "name=excluded.name, status=excluded.status", (uid, name, status, time.time()))
+        self._watches = None
 
     def lang(self, uid: int) -> str:
         row = self.c.execute("SELECT lang FROM users WHERE id=?", (uid,)).fetchone()
@@ -124,6 +146,7 @@ class DB:
 
     def set_status(self, uid: int, status: str) -> None:
         self.c.execute("UPDATE users SET status=? WHERE id=?", (status, uid))
+        self._watches = None
 
     def users(self, *status: str) -> list[sqlite3.Row]:
         marks = ",".join("?" * len(status))
@@ -167,27 +190,48 @@ class DB:
     def move_question(self, qid: int, admin_msg: int) -> None:
         self.c.execute("UPDATE questions SET admin_msg=? WHERE id=?", (admin_msg, qid))
 
-    # --- to'lovlar (karta orqali: chekni admin tasdiqlaydi)
-    def add_payment(self, uid: int, days: int, amount: int, file: str) -> int:
-        return self.c.execute("INSERT INTO payments(user_id,days,amount,state,file,created) VALUES(?,?,?,'wait',?,?)",
-                              (uid, days, amount, file, time.time())).lastrowid
+    # --- kunlik cheklov: bir odam bir kunda nechta qidiruv ochadi (har kuni yarim tunda noldan)
+    def daily_limit(self, uid: int) -> int:
+        """0 = cheksiz. Admin o'ziga cheklov qo'ymaydi; bitta odamga alohida qo'yilgani hammanikidan ustun."""
+        row = self.user(uid)
+        if not row or row["status"] == "owner":
+            return 0
+        own = row["day_limit"]
+        return self.conf["daily"] if own is None or own < 0 else own
 
-    def payment(self, pid: int) -> sqlite3.Row | None:
-        return self.c.execute("SELECT * FROM payments WHERE id=?", (pid,)).fetchone()
+    def personal_limit(self, uid: int) -> int:
+        """-1 = alohida qo'yilmagan."""
+        row = self.user(uid)
+        return -1 if not row or row["day_limit"] is None else row["day_limit"]
 
-    def payments(self, state: str) -> list[sqlite3.Row]:
-        return self.c.execute("SELECT * FROM payments WHERE state=? ORDER BY id", (state,)).fetchall()
+    def step_limit(self, uid: int) -> int:
+        """Shu odamning cheklovini navbatdagisiga o'tkazadi: hamma qatori → 10 → 20 → 50 → cheksiz → hamma qatori."""
+        value = after(PERSONAL, self.personal_limit(uid))
+        self.c.execute("UPDATE users SET day_limit=? WHERE id=?", (value, uid))
+        return value
 
-    def settle(self, pid: int, ok: bool) -> bool:
-        """To'lovga javob. False: bunga allaqachon javob berilgan."""
-        return self.c.execute("UPDATE payments SET state=?, done=? WHERE id=? AND state='wait'",
-                              ("ok" if ok else "no", time.time(), pid)).rowcount > 0
+    def opened_today(self, uid: int) -> int:
+        row = self.c.execute("SELECT n FROM opened WHERE user_id=? AND day=?", (uid, now().date().isoformat())).fetchone()
+        return row["n"] if row else 0
 
-    def income(self, since: float = 0, uid: int | None = None) -> int:
-        who = "" if uid is None else f" AND user_id={int(uid)}"
-        return self.c.execute(f"SELECT COALESCE(SUM(amount),0) FROM payments WHERE state='ok' AND done>=?{who}", (since,)).fetchone()[0]
+    def left_today(self, uid: int) -> int | None:
+        """Bugun yana nechta qidiruv ochsa bo'ladi (None = cheksiz)."""
+        limit = self.daily_limit(uid)
+        return max(0, limit - self.opened_today(uid)) if limit else None
 
-    # --- bron hisoblari: poyezd va avtobusga bittadan (shifrlangan)
+    def count_opened(self, uid: int) -> None:
+        self.c.execute("INSERT INTO opened(user_id,day,n) VALUES(?,?,1) ON CONFLICT(user_id,day) DO UPDATE SET n=n+1",
+                       (uid, now().date().isoformat()))
+
+    def reset_opened(self, uid: int) -> None:
+        """Admin bugungi hisobni nolga tushirdi: odam yana ocha oladi."""
+        self.c.execute("DELETE FROM opened WHERE user_id=?", (uid,))
+
+    def days_limit(self, uid: int) -> int:
+        """Bitta qidiruvda ko'pi bilan necha kun."""
+        return MAX_DAYS if uid == self.owner() else self.conf["days"]
+
+    # --- avtobus bron hisobi: bitta, hamma uchun umumiy (shifrlangan)
     def account(self, mode: str) -> tuple[str, str] | None:
         row = self.c.execute("SELECT data FROM accounts WHERE user_id=? AND mode=?", (SHARED, mode)).fetchone()
         data = self.vault.unseal(row["data"]) if row and self.vault else None
@@ -199,37 +243,6 @@ class DB:
 
     def drop_account(self, mode: str) -> None:
         self.c.execute("DELETE FROM accounts WHERE user_id=? AND mode=?", (SHARED, mode))
-
-    # --- Pro tarif
-    def pro_until(self, uid: int) -> float:
-        """0 = oddiy tarif, FOREVER = muddatsiz, aks holda tugash vaqti. Admin doim Pro."""
-        row = self.user(uid)
-        return 0 if not row else FOREVER if row["status"] == "owner" else row["pro_until"] or 0
-
-    def pro(self, uid: int) -> bool:
-        until = self.pro_until(uid)
-        return until == FOREVER or until > time.time()
-
-    def can(self, uid: int, service: str) -> bool:
-        """Shu xizmat unga ochiqmi: admin uni bepul qilgan yoki odam Pro."""
-        return self.conf.free(service) or self.pro(uid)
-
-    def limits(self, uid: int) -> tuple[int, int]:
-        """(nechta qidiruv, har birida necha kun)."""
-        return (MAX_WATCHES, MAX_DAYS) if self.pro(uid) else (self.conf["watches"], self.conf["days"])
-
-    def set_pro(self, uid: int, until: float) -> None:
-        self.c.execute("UPDATE users SET pro_until=?, pro_ask=0 WHERE id=?", (until, uid))
-
-    def ask_pro(self, uid: int, ts: float) -> None:
-        self.c.execute("UPDATE users SET pro_ask=? WHERE id=?", (ts, uid))
-
-    def pro_ended(self) -> list[int]:
-        """Pro muddati endigina tugaganlar (bir marta qaytadi)."""
-        ended = [r["id"] for r in self.c.execute("SELECT id FROM users WHERE pro_until>0 AND pro_until<=?", (time.time(),))]
-        for uid in ended:
-            self.set_pro(uid, 0)
-        return ended
 
     # --- yo'lovchi profillari (shifrlangan)
     def person(self, pid: int, uid: int | None = None) -> Person | None:
@@ -257,24 +270,20 @@ class DB:
         return p
 
     def delete_person(self, pid: int) -> None:
-        """Profil butunlay o'chadi; uning qidiruvlari oddiy xabar berishga o'tadi."""
+        """Profil bazadan butunlay o'chadi."""
         self.c.execute("DELETE FROM people WHERE id=?", (pid,))
         self.c.execute("UPDATE watches SET person=0 WHERE person=?", (pid,))
         self.c.execute("UPDATE users SET person=0 WHERE person=?", (pid,))
         self._people.pop(pid, None)
+        self._watches = None
 
-    def active(self, uid: int) -> int:
-        """Hozir qaysi yo'lovchi profili ichida (0 = hech qaysi)."""
-        row = self.user(uid)
-        return row["person"] or 0 if row else 0
-
-    def set_active(self, uid: int, pid: int) -> None:
-        self.c.execute("UPDATE users SET person=? WHERE id=?", (pid, uid))
+    def people_count(self) -> int:
+        return self.c.execute("SELECT COUNT(*) FROM people").fetchone()[0]
 
     # --- bronlar
     def add_booking(self, w: Watch, person: int, mode: str, date: str, title: str, seat: str, order: str, url: str,
                     amount: int, until: float) -> int:
-        """`url`: to'lov sahifasi (poyezdda bir oz keyin tayyor bo'ladi)."""
+        """`url`: saytning to'lov sahifasi."""
         return self.c.execute(
             "INSERT INTO bookings(watch_id,user_id,person,mode,date,title,seat,order_id,url,amount,state,until,created) "
             "VALUES(?,?,?,?,?,?,?,?,?,?,'held',?,?)",
@@ -292,6 +301,11 @@ class DB:
         """Band qilinib, to'lanmay qolgan bronlari soni."""
         return self.c.execute("SELECT COUNT(*) FROM bookings WHERE user_id=? AND state='ended' AND created>?", (uid, since)).fetchone()[0]
 
+    def bookings_count(self, uid: int | None = None) -> dict[str, int]:
+        """{holat: nechta}: held (to'lov kutilmoqda), paid (to'langan), ended (to'lanmagan)."""
+        who = "" if uid is None else f" WHERE user_id={int(uid)}"
+        return {state: n for state, n in self.c.execute(f"SELECT state, COUNT(*) FROM bookings{who} GROUP BY state")}
+
     def set_booking(self, bid: int, **values) -> None:
         names = ",".join(f"{k}=?" for k in values)
         self.c.execute(f"UPDATE bookings SET {names} WHERE id=?", (*values.values(), bid))
@@ -301,6 +315,7 @@ class DB:
         if msg_id:
             self.c.execute("UPDATE bookings SET msgs=msgs || ? || ',' WHERE id=?", (str(msg_id), bid))
 
+    # --- o'zi o'chadigan xabarlar
     def wipe_later(self, uid: int, msg_id: int, seconds: float) -> None:
         """Ichida pasport ma'lumoti bor xabar: suhbatda qolib ketmasin (server shu orada qayta yonsa ham)."""
         self.c.execute("INSERT INTO wipe VALUES(?,?,?)", (uid, msg_id, time.time() + seconds))
@@ -322,6 +337,7 @@ class DB:
             "INSERT INTO watches(user_id,frm,dest,modes,dates,need,classes,berths,person,created) VALUES(?,?,?,?,?,?,?,?,?,?)",
             (uid, frm, dest, json.dumps(modes), json.dumps(sorted(dates)), need, json.dumps(classes or []),
              json.dumps(berths or []), person, time.time()))
+        self._watches = None
         return self.watch(cur.lastrowid)
 
     def watch(self, wid: int) -> Watch | None:
@@ -329,20 +345,25 @@ class DB:
         return self._watch(row) if row else None
 
     def watches(self, uid: int | None = None, active: bool = False) -> list[Watch]:
-        rows = self.c.execute("SELECT * FROM watches ORDER BY id").fetchall()
-        items = [self._watch(r) for r in rows]
-        allowed = {r["id"] for r in self.c.execute("SELECT id FROM users WHERE status IN('owner','ok')")}
-        return [w for w in items if (uid is None or w.user_id == uid)
-                and (not active or (not w.paused and w.user_id in allowed))]
+        """Kuzatuvchi buni har bir reys uchun so'raydi, shuning uchun ro'yxat xotirada turadi va baza o'zgargandagina qayta o'qiladi
+        (boshqa ulanish o'zgartirganini PRAGMA data_version bildiradi). Qaytgani nusxa: o'zgartirsangiz, save() ni chaqiring."""
+        version = self.c.execute("PRAGMA data_version").fetchone()[0]
+        if self._watches is None or self._watches[0] != version:
+            allowed = {r["id"] for r in self.c.execute("SELECT id FROM users WHERE status IN('owner','ok')")}
+            rows = self.c.execute("SELECT * FROM watches ORDER BY id").fetchall()
+            self._watches = (version, [(w, not w.paused and w.user_id in allowed) for w in map(self._watch, rows)])
+        return [w.copy() for w, on in self._watches[1] if (uid is None or w.user_id == uid) and (on or not active)]
 
     def save(self, w: Watch) -> None:
         self.c.execute("UPDATE watches SET modes=?,dates=?,need=?,only_trips=?,classes=?,paused=?,berths=?,person=? WHERE id=?",
                        (json.dumps(w.modes), json.dumps(w.dates), w.need, json.dumps(w.only), json.dumps(w.classes),
                         int(w.paused), json.dumps(w.berths), w.person, w.id))
+        self._watches = None
 
     def delete(self, wid: int) -> None:
         self.c.execute("DELETE FROM seen WHERE watch_id=?", (wid,))
         self.c.execute("DELETE FROM watches WHERE id=?", (wid,))
+        self._watches = None
 
     # --- xabarlar holati
     @staticmethod
@@ -383,15 +404,6 @@ class DB:
     def set_meta(self, key: str, value: str) -> None:
         self.c.execute("INSERT OR REPLACE INTO meta VALUES(?,?)", (key, value))
 
-    def tally(self, what: str, add: int = 0) -> int:
-        """Bugungi sanoq (masalan, nechta signal ketgani). Kun almashsa, noldan boshlanadi."""
-        day, _, n = self.meta(f"n_{what}").partition(":")
-        today = now().date().isoformat()
-        total = (int(n) if day == today and n else 0) + add
-        if add:
-            self.set_meta(f"n_{what}", f"{today}:{total}")
-        return total
-
     def starts(self, new: bool = False) -> int:
         """So'nggi 24 soatda bot necha marta ishga tushgani (`new`: hozir yana bir marta)."""
         times = [float(x) for x in self.meta("starts").split() if float(x) > time.time() - 86400]
@@ -399,3 +411,59 @@ class DB:
             times.append(time.time())
             self.set_meta("starts", " ".join(f"{x:.0f}" for x in times[-50:]))
         return len(times)
+
+    # --- harakatlar jurnali: kim nima qilgani (admin paneli) va kunlik sanoq (statistika)
+    def log(self, uid: int, kind: str, detail: str = "") -> None:
+        """Hujjat (pasport) raqami, JSHSHIR va sayt paroli bu yerga YOZILMAYDI. Ism va telefon yoziladi: admin odam bilan bog'lana olsin."""
+        self.c.execute("INSERT INTO events(at,user_id,kind,detail) VALUES(?,?,?,?)", (time.time(), uid, kind, detail[:200]))
+        self.c.execute("INSERT INTO daily(day,kind,n) VALUES(?,?,1) ON CONFLICT(day,kind) DO UPDATE SET n=n+1",
+                       (now().date().isoformat(), kind))
+
+    @staticmethod
+    def _events_where(uid: int | None, kinds: tuple[str, ...]) -> tuple[str, list]:
+        where, values = [], []
+        if uid is not None:
+            where.append("user_id=?")
+            values.append(uid)
+        if kinds:
+            where.append(f"kind IN({','.join('?' * len(kinds))})")
+            values += kinds
+        return (" WHERE " + " AND ".join(where) if where else ""), values
+
+    def events(self, uid: int | None = None, kinds: tuple[str, ...] = (), limit: int = 15, offset: int = 0) -> list[sqlite3.Row]:
+        """Oxirgisi birinchi."""
+        where, values = self._events_where(uid, kinds)
+        return self.c.execute(f"SELECT * FROM events{where} ORDER BY id DESC LIMIT ? OFFSET ?", (*values, limit, offset)).fetchall()
+
+    def events_total(self, uid: int | None = None, kinds: tuple[str, ...] = ()) -> int:
+        where, values = self._events_where(uid, kinds)
+        return self.c.execute(f"SELECT COUNT(*) FROM events{where}", values).fetchone()[0]
+
+    def tally(self, since_day: str = "", uid: int | None = None) -> dict[str, int]:
+        """{harakat: necha marta}. Hamma uchun: kunlik sanoqdan (`since_day` dan beri, jurnal tozalansa ham qoladi);
+        bitta odam uchun: jurnalning o'zidan."""
+        if uid is not None:
+            rows = self.c.execute("SELECT kind, COUNT(*) FROM events WHERE user_id=? GROUP BY kind", (uid,))
+        else:
+            rows = self.c.execute("SELECT kind, SUM(n) FROM daily WHERE day>=? GROUP BY kind", (since_day,))
+        return {kind: n for kind, n in rows}
+
+    def days(self, limit: int = 60) -> list[sqlite3.Row]:
+        """Kunlik sanoq, oxirgi kun birinchi (Excel uchun)."""
+        return self.c.execute("SELECT * FROM daily WHERE day IN(SELECT DISTINCT day FROM daily ORDER BY day DESC LIMIT ?) "
+                              "ORDER BY day DESC, kind", (limit,)).fetchall()
+
+    def busiest(self, since: float, limit: int = 5) -> list[tuple[int, int]]:
+        """Eng faol foydalanuvchilar: [(kim, nechta harakat)]. Bot o'zi yuborgan signallar hisobga kirmaydi."""
+        marks = ",".join("?" * len(QUIET))
+        rows = self.c.execute(f"SELECT user_id, COUNT(*) AS n FROM events WHERE at>=? AND kind NOT IN({marks}) "
+                              "GROUP BY user_id ORDER BY n DESC, user_id LIMIT ?", (since, *QUIET, limit))
+        return [(r["user_id"], r["n"]) for r in rows]
+
+    def reached(self, kind: str, detail: str) -> int:
+        """Shu harakatni necha kishi qilgan (jurnal saqlanadigan muddat ichida)."""
+        return self.c.execute("SELECT COUNT(DISTINCT user_id) FROM events WHERE kind=? AND detail=?", (kind, detail)).fetchone()[0]
+
+    def prune_events(self) -> None:
+        self.c.execute("DELETE FROM events WHERE at<? OR id<=(SELECT MAX(id) FROM events)-?", (time.time() - KEEP_DAYS * 86400, KEEP_ROWS))
+        self.c.execute("DELETE FROM opened WHERE day<?", (now().date().isoformat(),))

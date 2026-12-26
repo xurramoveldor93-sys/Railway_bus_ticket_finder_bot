@@ -1,6 +1,13 @@
 # Chipta kuzatuvchi bot
 
-Poyezd (eticket.uzrailpass.uz) va avtobusda (avtoticket.uz) joy paydo bo'lishi bilan Telegramga xabar beradi. Pro tarifda avtobus joyini yo'lovchi nomiga o'zi band qiladi va to'lash havolasini beradi, poyezdda esa aynan o'sha poyezd sahifasi bilan birga nusxalanadigan tayyor yo'lovchi ma'lumotini yuboradi.
+Poyezd (eticket.uzrailpass.uz) va avtobusda (avtoticket.uz) joy paydo bo'lishi bilan Telegramga xabar beradi. Xabar bilan birga aynan o'sha reys sahifasi va saytga bir bosishda nusxalanadigan tayyor yo'lovchi ma'lumoti keladi. Chiptani odam saytda o'z hisobi bilan o'zi oladi.
+
+Bot hammaga bepul: tarif, to'lov va karta yo'q. Bir odam kuniga 5 ta qidiruv ochadi, hisob har kuni yarim tunda (Toshkent vaqti) noldan boshlanadi; admin buni hammaga yoki bitta odamga uzaytiradi yoki olib tashlaydi.
+
+**Avto-bron:**
+
+- 🚌 **Avtobusda ishlaydi.** Joy chiqishi bilan bot uni tanlangan yo'lovchi nomiga o'zi band qiladi va to'lov sahifasi havolasini yuboradi. Sayt joyni taxminan 10 daqiqa ushlab turadi, kartani odam saytda o'zi kiritadi. Buning uchun admin avtoticket.uz hisobini bir marta ulaydi: **👑 Admin → 🔐 Bron hisobi**.
+- 🚆 **Poyezdda qo'shilish jarayonida.** Temir yo'ldan rasmiy API olinganda qo'shiladi. Hozir poyezdda bot xabar va nusxalanadigan tayyor ma'lumot beradi, joyni odam saytda o'zi oladi.
 
 ## Foydalanuvchi uchun
 
@@ -8,65 +15,61 @@ Bot hammaga ochiq, parol yo'q: `/start` → til → qidiruv. Qo'llanma botning o
 
 | Menyu | Nima qiladi |
 |---|---|
-| 🎫 Chipta qidirish | transport → qayerdan → qayerga (5 tagacha) → vagon va joy (pastki, yuqori, yon) → kunlar → (Pro) kimga bron → nechta joy |
+| 🎫 Chipta qidirish | transport → qayerdan → qayerga (5 tagacha) → vagon va joy (pastki, yuqori, yon) → kunlar → nechta joy |
 | 📋 Kuzatuvlarim | natija, reys va vagon filtri, kunlar, to'xtatish, o'chirish |
 | 🔄 Hozir tekshirish | hamma qidiruvni hozir tekshiradi |
-| 👤 Yo'lovchilar | (Pro) bir nechta odamga profil, profilga kirish va chiqish |
-| 🎓 Talabalarga 50% | chegirma shartlari, (Pro) talaba profili va JSHSHIR |
-| ⭐️ Tarif | nima bepul, nima Pro'da, narxlar va to'lov |
+| 👤 Yo'lovchilar | chipta kimga kerak bo'lsa, o'shaning ma'lumoti: joy chiqqanda saytga yozib o'tirmaydi, bosib nusxalaydi |
+| 🎓 Talabalarga 50% | chegirma shartlari, talaba profili va JSHSHIR |
+| 🤖 Avto-bron | avtobusda qanday ishlashi, poyezdda qo'shilish jarayonida ekani |
 | ✍️ Adminga yozish | savol adminga boradi, javob shu yerga qaytadi |
 
 Tezroq yo'l: avtoticket.uz dagi reyslar sahifasi havolasini botga yuborish.
+
+### Signal kelganda
+
+1. **🎫 Joyni tanlash**: aynan o'sha reys sahifasi ochiladi.
+2. Odam saytga o'z hisobi (email) bilan kiradi va joyni tanlaydi.
+3. **📋 Yo'lovchi ma'lumoti**: familiya, sana, hujjat raqami, telefon. Har bir qiymat bosilsa, nusxalanadi. Poyezd va avtobus saytida maydonlar har xil, bot har biriga mos tartibda beradi. Bu xabar 10 daqiqadan keyin suhbatdan o'zi o'chadi.
+4. To'lagach, **✅ Chipta oldim**: qidiruv to'xtaydi.
+
+Avtobusda qidiruv ochayotganda «kimga bron qilay» deb so'raladi. Yo'lovchi belgilansa, 1-3 qadam o'rniga «✅ JOY BAND QILINDI» xabari va **💳 To'lash** tugmasi keladi. Avto-bronsiz qidiruvda ham signal ostida **⚡️ Bron qilish** tugmasi bo'ladi.
+
+Bot foydalanuvchidan karta raqami va sayt parolini so'ramaydi. Poyezd saytidagi hisobga bot kirmaydi.
 
 ## Admin
 
 Menyudagi **👑 Admin** faqat sizda ko'rinadi.
 
-- **💳 Tekshirilmagan cheklar**: foydalanuvchi kartangizga o'tkazib, chek rasmini yuboradi. Pul tushganini ko'rib, **✅ Tasdiqlash** ni bossangiz, Pro o'zi ochiladi.
 - **✍️ Javobsiz savollar**: tugma bilan yoki savolga reply qilib javob berasiz.
-- **👥 Foydalanuvchilar**: har birining kartasi. Pro berish yoki o'chirish, yozish, bloklash.
-- **📊 Statistika**: odamlar, faollik, tushum, signallar, bronlar, eng ko'p qidirilgan yo'nalishlar.
-- **💰 Narxlar va karta**: har bir muddat narxi (0 = sotilmaydi) va to'lov tushadigan karta.
-- **🧩 Bepul va pullik**: har bir xizmatni bitta bosishda bepul yoki pullik qilasiz, bepul cheklovlar ham shu yerda.
-- **🔐 Bron hisoblari**: avtobus uchun bitta umumiy hisob, hamma foydalanuvchining joyi shundan band qilinadi. Ulash va uzish shu yerda. Bot email va saytning o'z paroli bilan kiradi. Saytga Google orqali kirsangiz, avval o'sha emailga [parol qo'ying](https://avtoticket.uz/forgot-password). Poyezdda hisob ulanmaydi (sababi pastda).
+- **👥 Foydalanuvchilar**: ro'yxat (🟢 bugun kirgan, 🚫 bloklangan), ism, @username yoki ID bo'yicha qidirish. Har birining kartasi: qachon qo'shilgan, oxirgi faolligi, tili, qidiruvlari, nechta signal olgani, necha marta «Chipta oldim» bosgani, bronlari, kiritgan yo'lovchilarining ismi va telefoni, kunlik cheklovi va bugun nechta ochgani. Yozish, bloklash, **🎚 Kunlik cheklov** (hamma qatori → 10 → 20 → 50 → cheksiz) va **bugungi hisobni nolga tushirish**.
+- **📜 Jurnal**: kim, qachon, nima qilgani, oxirgisi tepada. Bo'limlar: hammasi, 🚨 signallar, 🎫 qidiruvlar, ⚡️ bronlar, 👤 odamlar, ✍️ savollar, 👆 tugmalar (bosilgan tugma va yozilgan matn). Bitta odamning jurnali uning kartasida: «📜 Nima qilgani». **📥 Excel** butun jurnalni va kunlik statistikani faylga chiqaradi.
+- **📊 Statistika**: bugun, 7 kun va 30 kun bo'yicha yangi va faol foydalanuvchilar, ochilgan qidiruvlar, yuborilgan signallar, «Chipta oldim», tekshiruvlar, nusxalashlar, savollar; eng faol odamlar; band qilingan va to'langan bronlar, kunlik cheklovga yetganlar; eng faol odamlar; eng ko'p qidirilgan yo'nalishlar.
+- **🎛 Cheklovlar**: bir odam **kuniga** nechta qidiruv ochadi (3, 5, 10, 20, 50 yoki cheksiz; odatda 5) va har birida necha kun (odatda 7). Hisob har kuni yarim tunda noldan boshlanadi. O'chirib qayta ochish hisobni kamaytirmaydi. Bitta odamga alohida cheklov uning kartasidan qo'yiladi va u hammanikidan ustun. Shu oynada saytga bir aylanishda nechta so'rov ketayotgani va har bir kun necha daqiqada bir tekshirilayotgani ko'rinadi.
+- **🔐 Bron hisobi**: avtobus avto-broni uchun avtoticket.uz hisobi (email va parol). Bitta, hamma uchun umumiy, shifrlab saqlanadi. Ulanmagan bo'lsa, avtobusda ham faqat xabar keladi va panelda ogohlantirish turadi.
 - **💾 Baza**: to'liq nusxa, Excel, nusxadan tiklash.
-- **⚙️ Bot holati**: saytlar qachon tekshirilgani, xotira, necha marta qayta yongani.
+- **⚙️ Bot holati**: saytlar qachon tekshirilgani, tezlik, xotira, necha marta qayta yongani.
 
-## Avto-bron qanday ishlaydi
+### Jurnalga nima yoziladi
 
-### Avtobus: bot o'zi band qiladi
+Hamma qadam: botga qo'shilish, til, ochilgan menyu bo'limi, **bosilgan har bir tugma**, **yozilgan matn** (bekat nomi, sana, adminga savol), qidiruv ochish, o'chirish, to'xtatish, kun va filtrni o'zgartirish, kunlik cheklovga yetgani, «Hozir tekshirish», yuborilgan signal va eslatma, «Ko'rdim», «Chipta oldim», bron urinishi, band qilingan joy, bron xatosi, to'langani yoki to'lanmagani, yo'lovchi qo'shish, o'zgartirish, o'chirish (**ismi va telefoni bilan**), ma'lumotni nusxalash, adminga savol va javob, cheklov o'zgargani, bloklash, botni to'xtatish.
 
-Bot brauzerda odam bosadigan tugmalarni bosadi: umumiy hisobga kiradi, joyni tanlaydi, yo'lovchi shaklini foydalanuvchining profilidan to'ldiradi va joyni band qiladi. Foydalanuvchidan sayt hisobi so'ralmaydi. «💳 To'lash» saytning to'lov sahifasini ochadi, kartani har kim o'sha yerda o'zi kiritadi: bot karta raqamini so'ramaydi va ko'rmaydi, admin to'lovga aralashmaydi. «✅ To'ladim» bosilganda bot saytdan tekshiradi va chipta havolasini beradi.
+Excel faylida varaqlar: Foydalanuvchilar (profildagi telefoni bilan), Qidiruvlar, Yo'lovchilar (kim kiritgan, ism, telefon, tug'ilgan yili, talaba), Bronlar, Jurnal, Kunlik statistika.
 
-To'lash havolasi o'zi yopiladi: muddat tugashiga 1,5 daqiqa qolganda «💳 To'lash» tugmasi shu bronning hamma xabaridan olib tashlanadi (3 daqiqa oldin eslatma keladi). Foydalanuvchiga aytiladigan soat ham shu payt. Aks holda odam karta va SMS kodga ulgurmay, joy bo'shaydi, pul esa yechilib qolishi mumkin.
+Hujjat (pasport) raqami, JSHSHIR va sayt paroli jurnalga ham, Excelga ham **yozilmaydi**: profil to'ldirilayotganda yozilgan matn umuman jurnalga tushmaydi, undan faqat ism va telefon olinadi. Telegram odamning o'z telefon raqamini botga bermaydi, shuning uchun telefon faqat yo'lovchi profilida kiritilgani bo'ladi. Jurnal oxirgi 60 kunni (ko'pi bilan 50 000 yozuv) saqlaydi, kunlik sanoq esa o'chmaydi.
 
-- Bitta bron = bitta yo'lovchi, bitta joy. To'lanmagan bron o'zi qayta ochilmaydi.
-- Bir odam bir kunda 4 ta bronni to'lamasa, unga boshqa joy band qilinmaydi: sayt umumiy hisobni bloklab qo'ymasin.
-- Sayt rasmli tekshiruv yoki SMS kod so'rasa, bot to'xtaydi va adminga yozadi, chetlab o'tmaydi.
-- Band qilingan yo'lovchilar sayt hisobining o'zida ham saqlanadi. Hisob parolini hech kimga bermang.
-- Sayt ko'rinishi o'zgarsa, bron ishlamay qoladi, xabar berish esa davom etadi. Jurnalda qaysi qadamda to'xtagani yoziladi: `Bron bo'lmadi (bus, joy tanlash)`.
+## Tezlik
 
-Haqiqiy saytda sinash: `bron_sinov.bat`. Ko'rinib turgan brauzerda hammasini to'ldiradi, lekin oxirgi tugmani bosmaydi.
+- Bir xil yo'nalishni necha kishi kuzatsa ham, saytga bitta so'rov ketadi.
+- Joy chiqsa, xabar shu yo'nalishni kutayotgan hammaga bir vaqtda ketadi (Telegram chegarasi ichida: soniyasiga 25 ta).
+- Navbat hammaga bir xil: eng uzoq kutgan yo'nalish birinchi tekshiriladi.
+- Bron bir vaqtda bittadan qilinadi va saytni o'qishni to'xtatib qo'ymaydi.
+- Poyezdda har bir yo'nalish va kun alohida so'rov, avtobusda bitta so'rov uch kunni beradi. Shuning uchun kun ko'paysa, aylanish uzayadi: **🎛 Cheklovlar** shuni boshqaradi.
 
-### Poyezd: bot o'zi band qiladi
+Saytga so'rovlar orasidagi tanaffus ataylab qoldirilgan: sayt ko'p so'rovni bloklaydi. Bloklasa, bot o'zi sekinlashadi va bir soat tinch o'tgach, yana tezlashadi.
 
-Poyezdda ham avto-bron ishlaydi. Bot brauzerda odamdek harakat qiladi: login va parolni sekin kiritadi (har bir harf 50-100ms), reCAPTCHA v3 tekshiruvini kutadi va o'tadi.
+## Vaqt
 
-Signal kelganda:
-
-1. Bot umumiy hisobga kiradi (login/parolni admin kiritgan bo'ladi)
-2. Joyni tanlaydi
-3. Yo'lovchi shaklini foydalanuvchi profilidan to'ldiradi
-4. Joyni band qiladi
-5. Foydalanuvchiga to'lov sahifasi linki yuboriladi
-
-**Admin qilishi kerak:**
-- **👑 Admin → 🔐 Bron hisoblari** bo'limiga kiradi
-- **Poyezd** tugmasini bosadi
-- Eticket.uzrailpass.uz hisobining login va parolini kiritadi
-- Bot hisobni tekshiradi va ulaydi
-
-**Eslatma:** Login/parolni sekin kiritish robotdan bo'lishni oldini oladi. Agar sayt botni robot deb topib, rad etsa, bot adminga xabar yuboradi.
+Bot hamma joyda **Toshkent vaqti (UTC+5)** bilan ishlaydi, server qayerda turganidan qat'i nazar: kunlik cheklov Toshkent bo'yicha yarim tunda yangilanadi, soat 9:00 dagi nusxa, jurnal, Excel, xabarlardagi soat va bron muddati ham shu vaqtda. `Dockerfile` da `TZ=Asia/Tashkent` qo'yilgan, shuning uchun serverning o'z soati ham Toshkent vaqtini ko'rsatadi. Render'ning Logs oynasi qator boshidagi vaqtni o'zi qo'yadi; botning o'z vaqti qator ichida (`26.12 15:40:07`).
 
 ## Baza
 
@@ -76,7 +79,9 @@ Bepul serverda disk yo'q, u qayta yonsa, hamma fayl o'chadi. Shuning uchun:
 2. **Har kuni soat 9:00 da** to'liq nusxa (`.db`) va Excel jadval keladi.
 3. **Boshqa serverga o'tish:** yangi serverda shu token va `OWNER_ID` bilan ishga tushiring. Qadalgan nusxa bo'lsa, bot o'zi tiklanadi. Bo'lmasa: **👑 Admin → 💾 Baza → 📥 Nusxadan tiklash** va faylni yuborasiz.
 
-Pasport, JSHSHIR va sayt parollari shifrlangan. Kalit `KALIT` dan, u bo'sh bo'lsa, bot tokenidan olinadi. **Token yoki KALIT almashsa, eski profillar ochilmaydi.** Tokenni almashtirmoqchi bo'lsangiz, avval `KALIT` qo'yib botni bir marta yoqing: hamma yozuv yangi kalitga o'tadi. Excel faylida pasport ma'lumoti va parollar bo'lmaydi. Nusxalarni begonalarga bermang.
+Pasport va JSHSHIR shifrlangan. Kalit `KALIT` dan, u bo'sh bo'lsa, bot tokenidan olinadi. **Token yoki KALIT almashsa, eski profillar ochilmaydi.** Tokenni almashtirmoqchi bo'lsangiz, avval `KALIT` qo'yib botni bir marta yoqing: hamma yozuv yangi kalitga o'tadi. Excel faylida pasport ma'lumoti bo'lmaydi. Nusxalarni begonalarga bermang.
+
+Tarif bo'lgan eski versiyaning bazasi o'zi o'tadi: foydalanuvchilar, qidiruvlar, profillar va ulangan avtobus hisobi joyida qoladi.
 
 ## Serverda ishlatish
 
@@ -86,10 +91,12 @@ Bot [Render](https://dashboard.render.com) ning bepul tarifida ishlaydi, uni [Up
 2. Birinchi marta: Render'da **New → Blueprint** → shu ombor, keyin `BOT_TOKEN` va `OWNER_ID` ni kiriting.
 3. UptimeRobot'da **Add New Monitor**: turi **HTTP(s)**, manzil `https://<nomi>.onrender.com/`, oralig'i **5 daqiqa**.
 
+Render'da faqat `BOT_TOKEN` va `OWNER_ID` kerak (ixtiyoriy: `KALIT`). `CHROME_CDP_URL`, `OYNA`, `POYEZD_BRON` endi ishlatilmaydi: Environment bo'limida qolgan bo'lsa, o'chirib tashlang.
+
 Bepul tarifning cheklovlari:
 
-- **Xotira 512 MB.** Brauzer uzoq ishlasa shishib, server botni o'chirib yoqardi. Endi bot brauzerni o'zi, chegaradan oldin yangilaydi. Jurnalda `xotira 310/512 MB` ko'rinadi.
-- **Protsessor juda kuchsiz.** Saytga so'rovlar birin-ketin ketadi, shuning uchun qidiruvlar ko'paysa, har bir yo'nalishga navbat sekinroq keladi. Haqiqiy tezlik **⚙️ Bot holati** da yoziladi. Odam ko'paysa, kuchliroq server kerak bo'ladi.
+- **Xotira 512 MB.** Brauzer uzoq ishlasa shishadi, shuning uchun bot uni o'zi, chegaradan oldin yangilaydi. Jurnalda `xotira 310/512 MB` ko'rinadi.
+- **Protsessor juda kuchsiz.** Saytga so'rovlar birin-ketin ketadi, qidiruvlar ko'paysa, har bir yo'nalishga navbat sekinroq keladi. Haqiqiy tezlik **⚙️ Bot holati** da yoziladi. Odam ko'paysa, kuchliroq server kerak bo'ladi.
 - **Bir oyda 750 soat.** Shu hisobda ikkinchi bepul xizmat ham doim yoniq tursa, soat yetmaydi.
 
 Boshqa serverda (VPS): `docker build -t chipta-bot .`, keyin `docker run -d --restart=always -v chipta:/data -e BOT_TOKEN=... -e OWNER_ID=... chipta-bot`. Xotira 1 GB dan ko'p bo'lsa, `-e LIGHT=0` qo'shing: brauzer tezroq ishlaydi.
@@ -105,20 +112,21 @@ Oyna yopilsa yoki noutbuk uxlasa, kuzatuv to'xtaydi.
 
 | Nomi | Odatda | Ma'nosi |
 |---|---|---|
-| `BUS_EVERY` | 45 | avtobus ro'yxati necha soniyada tekshiriladi (30 dan kam bo'lmaydi) |
-| `HOT_EVERY` | 20 | kimdir to'lov qilayotgan avtobus reysi (15 dan kam bo'lmaydi) |
-| `RAIL_EVERY` | 60 | poyezdlar (45 dan kam bo'lmaydi) |
+| `BUS_EVERY` | 30 | avtobus ro'yxati necha soniyada tekshiriladi (30 dan kam bo'lmaydi) |
+| `HOT_EVERY` | 15 | kimdir to'lov qilayotgan avtobus reysi (15 dan kam bo'lmaydi) |
+| `RAIL_EVERY` | 45 | poyezdlar (45 dan kam bo'lmaydi) |
 | `KALIT` | bo'sh | profillarni shifrlash kaliti |
 | `LIGHT` | 0 | 1 = kam xotirali server (Docker'da yoqilgan) |
 | `MEMORY_MB` | 512 | server xotirasi, tizim o'zi aytmasa |
-| `POYEZD_BRON` | 1 | 1 = poyezdda ham avto-bron (login/parol sekin kiritiladi) |
 
-Vaqtlarni kamaytirmang: so'rov ko'paysa, sayt vaqtincha bloklaydi.
+Sayt bloklay boshlasa (jurnalda `ketma-ket qidiruv ko'pligi uchun sayt vaqtincha to'xtatdi`), `BUS_EVERY=45` va `RAIL_EVERY=60` qilib qo'ying.
 
 ## Fayllar
 
-- `bot.py` ishga tushirish, menyu, qidiruv · `watcher.py` tekshirish va signal qoidalari · `sites.py` saytlarni o'qish · `booking.py` joyni band qilish
-- `pro.py` yo'lovchilar, talaba, bron tugmalari · `pay.py` chipta to'lovi va chiptani yuborish · `shop.py` tarif va to'lov · `support.py` yo'riqnoma va savollar · `admin.py` admin paneli · `ui.py` tugmalar
-- `storage.py` baza · `people.py` profil va shifrlash · `settings.py` narx va xizmatlar · `backup.py` nusxalar
+- `bot.py` ishga tushirish, menyu, qidiruv, signal · `watcher.py` tekshirish navbati va signal qoidalari · `sites.py` saytlarni o'qish
+- `profiles.py` yo'lovchilar, talaba, nusxalanadigan ma'lumot · `people.py` profilni tekshirish va shifrlash
+- `booking.py` avtobusda avto-bron · `pay.py` bron xabarlari va to'lov eslatmalari
+- `admin.py` admin paneli, jurnal, statistika · `support.py` yo'riqnoma va savollar · `ui.py` tugmalar
+- `storage.py` baza va jurnal · `settings.py` cheklovlar · `backup.py` nusxalar va Excel
 - `i18n*.py` uch tildagi matnlar · `texts.py` xabarlarni yig'ish · `places.py` bekatlar · `dates.py` sanani tushunish
 - `check.py` Telegramsiz tekshiruv · `tests/` sinovlar: soxta saytlar va soxta Telegram ustida butun botni yurgizadi (`pip install pytest pytest-asyncio`, keyin `pytest`)

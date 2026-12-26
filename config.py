@@ -33,17 +33,8 @@ def save_env(key: str, value: str) -> None:
     os.environ[key] = value
 
 
-def _yes(key: str, default: bool = False) -> bool:
-    fallback = "1" if default else ""
-    return os.environ.get(key, fallback).strip().lower() in ("1", "true", "yes", "ha")
-
-
-def _login(prefix: str) -> tuple[str, str] | None:
-    """Avto-bron hisobi: AVTO_LOGIN/AVTO_PAROL yoki ikkala sayt uchun umumiy BRON_LOGIN/BRON_PAROL."""
-    env = os.environ.get
-    login = env(f"{prefix}_LOGIN") or env("BRON_LOGIN") or ""
-    password = env(f"{prefix}_PAROL") or env("BRON_PAROL") or ""
-    return (login.strip(), password) if login.strip() and password else None
+def _yes(key: str) -> bool:
+    return os.environ.get(key, "").strip().lower() in ("1", "true", "yes", "ha")
 
 
 def _num(key: str, default: float) -> float:
@@ -74,14 +65,6 @@ class Config:
     memory: int         # serverdagi xotira chegarasi, MB (tizim o'zi aytmasa, shu olinadi)
     window: bool        # brauzer oynasi ko'rinib tursin (faqat kompyuterda sinash uchun)
     key: str = field(repr=False)                               # yo'lovchi ma'lumoti kaliti (bo'sh bo'lsa, token ishlatiladi)
-    logins: dict[str, tuple[str, str]] = field(repr=False)     # avto-bron hisoblari: {"bus"|"train": (login, parol)}
-    # Poyezd saytiga bot hisob bilan kirsinmi. Sayt kirishda botni robot deb topib, rad etgan (25.12.2026): temir yo'lning ruxsatisiz yoqilmaydi
-    rail_desk: bool = True
-
-    @property
-    def desks(self) -> tuple[str, ...]:
-        """Avto-bron qaysi saytlarda bo'lishi mumkin."""
-        return ("train", "bus") if self.rail_desk else ("bus",)
 
     @classmethod
     def load(cls) -> "Config":
@@ -95,9 +78,10 @@ class Config:
             data_dir=data,
             browser=(env("BROWSER_NAME") or "auto").lower(),
             # Pastki chegaralar ataylab qo'yilgan: juda tez so'rasangiz, sayt IP'ingizni bloklaydi.
-            bus_every=max(_num("BUS_EVERY", 45), _num("MIN_EVERY", 30)),
-            hot_every=max(_num("HOT_EVERY", 20), _num("MIN_EVERY", 15)),
-            rail_every=max(_num("RAIL_EVERY", 60), _num("MIN_EVERY", 45)),
+            # Odatdagi qiymat shu pastki chegaraning o'zi: sayt bloklasa, kuzatuvchi o'zi sekinlashadi (watcher.py: slow).
+            bus_every=max(_num("BUS_EVERY", 30), _num("MIN_EVERY", 30)),
+            hot_every=max(_num("HOT_EVERY", 15), _num("MIN_EVERY", 15)),
+            rail_every=max(_num("RAIL_EVERY", 45), _num("MIN_EVERY", 45)),
             gap=_num("GAP", 4),
             remind=_num("REMIND", 60),
             warn_after=_num("WARN_AFTER", 600),
@@ -110,6 +94,4 @@ class Config:
             memory=int(_num("MEMORY_MB", 512)),
             window=_yes("OYNA"),
             key=env("KALIT", "").strip(),
-            logins={mode: pair for mode, prefix in (("bus", "AVTO"), ("train", "POYEZD")) if (pair := _login(prefix))},
-            rail_desk=_yes("POYEZD_BRON", default=True),  # standart yoqilgan; POYEZD_BRON=0 bilan o'chiriladi
         )

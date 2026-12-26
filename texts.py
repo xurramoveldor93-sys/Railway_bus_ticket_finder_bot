@@ -131,22 +131,23 @@ def filters(w: Watch, lang: str = "uz") -> str:
 
 
 def head(w: Watch, lang: str, who: str = "") -> str:
-    """`who`: avto-bron shu yo'lovchi nomiga."""
+    """`who`: avtobusda avto-bron shu yo'lovchi nomiga."""
     text = f"<b>{escape(title(w, lang))}</b>\n<i>{escape(filters(w, lang))}</i>"
     return text + (f"\n{t(lang, 'auto_for', x=escape(who))}" if who else "")
 
 
-# ---------------------------------------------------------------- bron
-
-def seat_name(place, lang: str) -> str:
-    """'18-vagon, 25-joy (pastki), Plaskart' yoki avtobusda '13-joy'."""
-    if not place.car:
-        return t(lang, "seat_bus", n=place.seat)
-    text = t(lang, "seat_train", c=place.car, n=place.seat)
-    return text + (f" ({berth(place.berth, lang)})" if place.berth else "") + (f", {car(place.kind, lang)}" if place.kind else "")
+def mention(user) -> str:
+    """Admin uchun: ismini bossa, suhbati ochiladi."""
+    name = f'<a href="tg://user?id={user["id"]}">{escape(user["name"] or str(user["id"]))}</a>'
+    return name + (f" @{escape(user['username'])}" if user["username"] else "")
 
 
-def trip_title(w: Watch, trip: Trip, lang: str) -> str:
+def seat_name(seat: int, lang: str) -> str:
+    """Avtobusda: '13-joy'."""
+    return t(lang, "seat_bus", n=seat)
+
+
+def trip_title(w: Watch, trip: Trip, lang: str = "uz") -> str:
     """Bitta qatorda: '🚆 Toshkent → Boysun · 129Ф Yo'lovchi · 25-dekabr, 23:15'."""
     return f"{ICON[trip.mode]} {route(w, lang)} · {name(trip, lang)} · {day(trip.depart.date(), lang=lang)}, {trip.depart:%H:%M}"
 
@@ -186,14 +187,16 @@ def alert_body(w: Watch, st: Status, lang: str) -> str:
 
 
 def alert(w: Watch, st: Status, n: int, lang: str, note: str = "") -> str:
-    """`note`: avto-bron nima qilyapti (hozir band qilyapti yoki navbat kutyapti)."""
+    """`note`: bot shu joyni hozir o'zi band qilyapti (avtobus). Bo'lmasa, joyni saytda qanday olish aytiladi."""
     first = t(lang, f"a_{st.trip.mode}") if n == 1 else t(lang, f"a_{st.trip.mode}_n", n=n)
-    tail = "\n\n" + t(lang, "a_seen", x=f"{now():%H:%M:%S}")
-    if note:
-        tail += "\n\n" + note
-    elif st.trip.mode == "train":
-        tail += "\n" + t(lang, "a_login")
+    tail = "\n\n" + t(lang, "a_seen", x=f"{now():%H:%M:%S}") + ("\n\n" + note if note else "\n" + t(lang, f"a_how_{st.trip.mode}"))
     return f"{first}\n{alert_body(w, st, lang)}{tail}"
+
+
+def logged(w: Watch, st: Status) -> str:
+    """Jurnal uchun bitta qator: 'Toshkent → Termiz · 28-dekabr 21:13 · 129Ф Yo'lovchi · 5 joy'."""
+    trip = st.trip
+    return f"{ICON[trip.mode]} {route(w)} · {day(trip.depart.date())} {trip.depart:%H:%M} · {name(trip)} · {free_for(w, st)} joy"
 
 
 def brief(w: Watch, st: Status, lang: str) -> str:

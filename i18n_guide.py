@@ -1,6 +1,6 @@
 """Yo'riqnoma: bosh sahifa va bo'limlari. Har bir bo'lim alohida tugma bilan ochiladi."""
 
-PAGES = ("search", "signal", "book", "student", "plan", "faq")
+PAGES = ("search", "signal", "people", "student", "auto", "faq")
 
 GUIDE: dict[str, dict[str, tuple[str, str]]] = {
     "uz": {
@@ -34,36 +34,31 @@ O'zgartirish, to'xtatish, o'chirish: «📋 Kuzatuvlarim»."""),
         "signal": ("🚨 Signal kelganda", """🚨 <b>Signal kelganda</b>
 
 1. «🎫 Joyni tanlash» ni bosing: aynan o'sha reys ochiladi.
-2. Joyni tanlang, yo'lovchi ma'lumotini yozing va to'lang.
-3. Chiptani olsangiz, «✅ Chipta oldim» ni bosing: qidiruv to'xtaydi.
-
-🚆 <b>Poyezdda tezroq</b>
-• Yo'lovchini <a href="https://eticket.uzrailpass.uz/uz/cabinet/new-passenger">saytga oldindan qo'shib qo'ying</a>, bir marta. Joy chiqqanda uni «saqlangan yo'lovchilar» dan tanlaysiz: shakl o'zi to'ladi.
-• Pro'da signal ostida «📋 Yo'lovchi ma'lumoti» ham bor: familiya, sana, hujjat raqami va JSHSHIR bosib nusxalanadi.
+2. Saytga o'z hisobingiz bilan kiring va joyni tanlang.
+3. «📋 Yo'lovchi ma'lumoti» ni bosing: familiya, sana, hujjat raqami bosib nusxalanadi, saytga qo'yasiz.
+4. To'lang va «✅ Chipta oldim» ni bosing: qidiruv to'xtaydi.
 
 ⚡️ <b>Ulgurish uchun</b>
-• avtoticket.uz ga oldindan kirib qo'ying, sayt eslab qoladi. Poyezd sayti esa har yangi sahifada kirishni qayta so'raydi: Google yoki Telegram tugmasi bilan parolsiz kirasiz. Birinchi bosishda xato bersa, yana bir marta bosing.
-• Kartangiz yoningizda bo'lsin.
-• Bayram oldidan joy bir daqiqada ketib qoladi. Avtobusda ulgurmayotgan bo'lsangiz, avto-bronni yoqing: bot joyni o'zi band qiladi.
+• avtoticket.uz ga emailingiz bilan oldindan kirib qo'ying, sayt eslab qoladi.
+• Poyezd sayti har yangi sahifada kirishni qayta so'raydi: Google yoki Telegram tugmasi bilan parolsiz kirasiz. Birinchi bosishda xato bersa, yana bir marta bosing.
+• Poyezd uchun yo'lovchini <a href="https://eticket.uzrailpass.uz/uz/cabinet/new-passenger">saytga oldindan qo'shib qo'ying</a>: joy chiqqanda uni «saqlangan yo'lovchilar» dan tanlaysiz, shakl o'zi to'ladi.
+• Kartangiz yoningizda bo'lsin. Bayram oldidan joy bir daqiqada ketib qoladi.
+• Avtobusda ulgurmayotgan bo'lsangiz, avto-bronni yoqing: bot joyni o'zi band qiladi («🤖 Avto-bron»).
 
 «⌛️ Bu joyni boshqa odam oldi» degan xabar kelsa, joy chiqib, sizdan oldin olingan. Qidiruv o'zi davom etadi."""),
-        "book": ("⚡️ Avto-bron", """⚡️ <b>Avto-bron</b>
+        "people": ("👤 Yo'lovchi ma'lumoti", """👤 <b>Yo'lovchi ma'lumoti</b>
 
-«👤 Yo'lovchilar» da chipta kimga kerak bo'lsa, o'shanga profil oching va profilda «🎫 Shu odamga chipta qidirish» ni bosing. Bir nechta odamga ham ochsa bo'ladi.
+Joy chiqqanda eng ko'p vaqt yo'lovchi ma'lumotini yozishga ketadi. Uni bir marta botga kiritib qo'ying.
 
-🚌 <b>Avtobusda bot o'zi band qiladi</b>
-1. Joy chiqqan zahoti uni siz aytgan odam nomiga oladi: «✅ JOY BAND QILINDI» xabari keladi. Saytda ro'yxatdan o'tish shart emas.
-2. «💳 To'lash» ni bosing: to'lov sahifasi ochiladi, kartangizni o'sha yerda o'zingiz kiritasiz.
-3. To'lab, «✅ To'ladim» ni bosing: chipta havolasi keladi.
-⏰ To'lashga 8 daqiqacha vaqt bor. Tugashiga 1,5 daqiqa qolganda to'lash tugmasi o'zi yopiladi: ulgurmay, pul yechilib qolmasin. To'lamasangiz, joy bo'shaydi.
+1. «👤 Yo'lovchilar» → «➕ Yo'lovchi qo'shish». Chipta kimga kerak bo'lsa, o'shaning ma'lumoti: familiya, ism, tug'ilgan sana, hujjat raqami, telefon.
+2. Signal kelganda «📋 Yo'lovchi ma'lumoti» ni bosing. Har bir qiymat bosilsa, nusxalanadi: saytdagi maydonga qo'yasiz.
+3. 🚆 Poyezd va 🚌 avtobus saytida maydonlar har xil, bot har biriga mos tartibda beradi.
 
-🚆 <b>Poyezdda o'zingiz band qilasiz</b>
-Poyezd sayti hisobga botni kiritmaydi, shuning uchun bot joyni topadi va aynan o'sha poyezd sahifasini ochib beradi.
-1. Oldindan: profilda «🚆 Saytga oldindan qo'shish» ni bosing va yo'lovchini saytga bir marta kiriting.
-2. Signal kelganda: sahifani oching, o'z hisobingiz bilan kiring va joyni tanlang.
-3. Yo'lovchini «saqlangan yo'lovchilar» dan tanlab, to'lang. Qo'shmagan bo'lsangiz, «📋 Yo'lovchi ma'lumoti» dan nusxalaysiz.
+Bir nechta odamga profil ochsa bo'ladi: bot kimniki kerakligini so'raydi.
 
-🔒 Pasport ma'lumoti shifrlab saqlanadi, nusxalash uchun yuborilgani 10 daqiqada o'chadi. Bot karta raqamingizni hech qachon so'ramaydi."""),
+🚌 Avtobusda shu profil bilan avto-bron ham ishlaydi: «🤖 Avto-bron».
+
+🔒 Hujjat raqami va JSHSHIR shifrlab saqlanadi. Ism va telefon raqamini administrator ko'radi. Nusxalash uchun ko'rsatilgan xabar 10 daqiqada o'zi o'chadi. Profilni o'chirsangiz, bazadan ham o'chadi."""),
         "student": ("🎓 Talabalarga 50%", """🎓 <b>Talaba chegirmasi</b>
 
 Qishki ta'tilda (18-dekabr – 21-yanvar) poyezd chiptasi talabalarga 50% arzon.
@@ -74,39 +69,45 @@ Qishki ta'tilda (18-dekabr – 21-yanvar) poyezd chiptasi talabalarga 50% arzon.
 
 <b>Saytda:</b> yo'lovchi ma'lumotini to'ldirgach, «Men talabaman» ni belgilab, JSHSHIR ni yozing.
 <b>Bot bilan tezroq:</b> «🎓 Talabalarga 50%» da talabaga profil oching. Joy chiqqanda JSHSHIR ham «📋 Yo'lovchi ma'lumoti» ichida nusxalashga tayyor turadi."""),
-        "plan": ("⭐️ Tarif va to'lov", """⭐️ <b>Tarif va to'lov</b>
+        "auto": ("🤖 Avto-bron", """🤖 <b>Avto-bron</b>
 
-Nima bepul, nima Pro'da ekani va narxlar «⭐️ Tarif» bo'limida yozilgan.
+🚌 <b>Avtobusda ishlaydi</b>
+1. «👤 Yo'lovchilar» da chipta kimga kerak bo'lsa, o'shaning ma'lumotini kiriting.
+2. «🎫 Chipta qidirish» da avtobusni tanlang va «Avtobusda kimga bron qilay?» da shu odamni belgilang. Bir nechta odamni belgilasangiz, har biriga alohida joy band qilinadi.
+3. Joy chiqqan zahoti bot uni shu odam nomiga band qiladi: «✅ JOY BAND QILINDI» xabari keladi. Saytda ro'yxatdan o'tish shart emas.
+4. «💳 To'lash» ni bosing: saytning to'lov sahifasi ochiladi, kartangizni o'sha yerda o'zingiz kiritasiz.
+5. To'lab, «✅ To'ladim» ni bosing: chipta havolasi keladi.
 
-<b>Pro olish:</b>
-1. «⭐️ Tarif» da muddatni tanlang.
-2. Ko'rsatilgan kartaga pul o'tkazing.
-3. Chek rasmini botga yuboring.
-4. Administrator tekshiradi va Pro o'zi ochiladi.
+⏰ To'lashga 8 daqiqacha vaqt bor. Tugashiga 1,5 daqiqa qolganda to'lash tugmasi o'zi yopiladi: ulgurmay, pul yechilib qolmasin. To'lamasangiz, joy bo'shaydi. Bir kunda 4 ta bronni to'lamagan odamga o'sha kuni boshqa joy band qilinmaydi.
 
-Muddat tugasa, qidiruvlaringiz o'chmaydi: bot xabar berishda davom etadi."""),
+Avto-bronsiz qidiruvda ham signal ostida «⚡️ Bron qilish» tugmasi bo'ladi.
+
+🚆 <b>Poyezdda: qo'shilish jarayonida</b>
+Hozircha bot joy chiqishi bilan yozadi va aynan o'sha poyezd sahifasini ochadi. Saytga o'z hisobingiz bilan kirib, joyni o'zingiz olasiz; yo'lovchi ma'lumotini «📋 Yo'lovchi ma'lumoti» dan bosib nusxalaysiz.
+
+Bot bepul. Karta raqamingizni va sayt parolingizni hech qachon so'ramaydi."""),
         "faq": ("❓ Savol-javob", """❓ <b>Ko'p so'raladigan savollar</b>
 
-<b>Bot chiptani o'zi sotib oladimi?</b>
-Yo'q. Joyni topadi, avtobusda band ham qiladi, to'lovni esa o'zingiz qilasiz.
+<b>Bot pullikmi?</b>
+Yo'q, hammaga bepul.
 
-<b>Nega poyezdda o'zi band qilmaydi?</b>
-Poyezd sayti hisobga faqat odamni kiritadi, botni qaytaradi. Bot bu qoidani aylanib o'tmaydi: joyni topadi, sahifasini ochadi va ma'lumotni nusxalashga tayyorlab beradi.
+<b>Bot chiptani o'zi oladimi?</b>
+Yo'q. Avtobusda bot joyni band qilib beradi, to'lovni o'zingiz qilasiz. Poyezdda bot joyni topadi va sahifasini ochadi, chiptani saytda o'zingiz olasiz: u yerda avto-bron qo'shilish jarayonida.
 
 <b>Nega joy bor deb yozdi, kirsam yo'q?</b>
 Shu orada boshqa odam olgan: ba'zan joy bir daqiqa ham turmaydi. Bayram oldidan bu ko'p bo'ladi.
 
 <b>Saytda ko'rinyapti, bot nega yozmadi?</b>
-Yo'nalishlar navbat bilan tekshiriladi, odatda bir necha daqiqada bir. Pro'da navbatsiz. Filtrni ham qarang: vagon turi, pastki yoki yuqori joy, joylar soni.
+Yo'nalishlar navbat bilan tekshiriladi, odatda daqiqada bir. Filtrni ham qarang: vagon turi, pastki yoki yuqori joy, joylar soni.
 
 <b>Bir nechta kun yoki shaharni kuzatsa bo'ladimi?</b>
-Ha. Kalendarda bir nechta kun, «Qayerga» da bir nechta shahar belgilang.
+Ha. Kalendarda bir nechta kun, «Qayerga» da bir nechta shahar belgilang. Kun qancha kam bo'lsa, tekshiruv shuncha tez aylanadi.
 
 <b>Ma'lumotim xavfsizmi?</b>
-Pasport ma'lumoti shifrlangan, profilni o'chirsangiz, bazadan ham o'chadi. Avtobusda avto-bron bilan olingan chipta esa botning umumiy hisobida turadi: uni administrator ham ko'radi.
+Hujjat raqami va JSHSHIR shifrlangan; ular faqat avtobusda joy band qilishda saytga yuboriladi. Ism va telefon raqamingizni administrator ko'radi. Profilni o'chirsangiz, bazadan ham o'chadi.
 
 <b>Chiptani qaytarsa bo'ladimi?</b>
-Ha, sayt qoidasi bo'yicha. Avtobusda avto-bron bilan olingan bo'lsa, «✍️ Adminga yozish» ni bosing: uni hisobdan administrator qaytaradi. Pul qaysi kartadan to'langan bo'lsa, o'shanga tushadi.
+Ha, sayt qoidasi bo'yicha. Avtobusda avto-bron bilan olingan bo'lsa, «✍️ Adminga yozish» ni bosing: uni umumiy hisobdan administrator qaytaradi.
 
 Javob topmadingizmi? «✍️ Adminga yozish» ni bosing."""),
     },
@@ -141,36 +142,31 @@ Javob topmadingizmi? «✍️ Adminga yozish» ni bosing."""),
         "signal": ("🚨 Когда пришёл сигнал", """🚨 <b>Когда пришёл сигнал</b>
 
 1. Нажмите «🎫 Выбрать место»: откроется именно этот рейс.
-2. Выберите место, введите данные пассажира и оплатите.
-3. Купили билет? Нажмите «✅ Билет куплен», и поиск остановится.
-
-🚆 <b>Для поезда быстрее</b>
-• <a href="https://eticket.uzrailpass.uz/ru/cabinet/new-passenger">Добавьте пассажира на сайт заранее</a>, один раз. Когда появится место, выберете его в «добавить из списка»: форма заполнится сама.
-• В Pro под сигналом есть ещё «📋 Данные пассажира»: фамилия, дата, номер документа и ПИНФЛ копируются нажатием.
+2. Войдите на сайт под своим аккаунтом и выберите место.
+3. Нажмите «📋 Данные пассажира»: фамилия, дата и номер документа копируются нажатием, остаётся вставить их на сайте.
+4. Оплатите и нажмите «✅ Билет куплен»: поиск остановится.
 
 ⚡️ <b>Чтобы успеть</b>
-• Заранее войдите на avtoticket.uz, сайт вас запомнит. Железнодорожный сайт просит войти на каждой новой странице: кнопкой Google или Telegram это можно сделать без пароля. Если с первого раза выдаст ошибку, нажмите ещё раз.
-• Держите рядом карту.
-• Перед праздниками место уходит за минуту. Если не успеваете на автобус, включите автобронь: бот забронирует место сам.
+• Заранее войдите на avtoticket.uz со своим email, сайт вас запомнит.
+• Железнодорожный сайт просит войти на каждой новой странице: кнопкой Google или Telegram это можно сделать без пароля. Если с первого раза выдаст ошибку, нажмите ещё раз.
+• Для поезда <a href="https://eticket.uzrailpass.uz/ru/cabinet/new-passenger">добавьте пассажира на сайт заранее</a>: когда появится место, выберете его в «сохранённых пассажирах», и форма заполнится сама.
+• Держите рядом карту. Перед праздниками место уходит за минуту.
+• Если не успеваете на автобус, включите автобронь: бот забронирует место сам («🤖 Автобронь»).
 
 Сообщение «⌛️ Это место уже заняли» значит, что место появилось, но его взяли раньше вас. Поиск продолжается сам."""),
-        "book": ("⚡️ Автобронь", """⚡️ <b>Автобронь</b>
+        "people": ("👤 Данные пассажира", """👤 <b>Данные пассажира</b>
 
-В «👤 Пассажиры» создайте профиль того, кому нужен билет, и нажмите в нём «🎫 Найти билет этому человеку». Можно на нескольких людей.
+Когда появляется место, больше всего времени уходит на ввод данных пассажира. Введите их в бот один раз.
 
-🚌 <b>В автобусе бот бронирует сам</b>
-1. Как только место появится, он возьмёт его на указанного человека: придёт «✅ МЕСТО ЗАБРОНИРОВАНО». Регистрироваться на сайте не нужно.
-2. Нажмите «💳 Оплатить»: откроется страница оплаты, карту вы вводите там сами.
-3. Оплатите и нажмите «✅ Оплачено»: придёт ссылка на билет.
-⏰ На оплату около 8 минут. За 1,5 минуты до конца кнопка оплаты закрывается сама, чтобы деньги не списались впустую. Если не оплатить, бронь снимется.
+1. «👤 Пассажиры» → «➕ Добавить пассажира». Данные того, кому нужен билет: фамилия, имя, дата рождения, номер документа, телефон.
+2. Когда придёт сигнал, нажмите «📋 Данные пассажира». Каждое значение копируется нажатием: вставляете его в поле на сайте.
+3. На сайтах 🚆 поездов и 🚌 автобусов поля разные, бот даёт данные в нужном порядке для каждого.
 
-🚆 <b>В поезде бронируете вы</b>
-Железнодорожный сайт не пускает бота в аккаунт, поэтому бот находит место и открывает страницу именно этого поезда.
-1. Заранее: в профиле нажмите «🚆 Добавить на сайт заранее» и один раз внесите пассажира на сайт.
-2. Когда придёт сигнал: откройте страницу, войдите в свой аккаунт и выберите место.
-3. Выберите пассажира в «добавить из списка» и оплатите. Если не добавляли, скопируйте данные из «📋 Данные пассажира».
+Можно завести профили на нескольких человек: бот спросит, чьи данные нужны.
 
-🔒 Паспортные данные хранятся в зашифрованном виде, присланные для копирования удаляются через 10 минут. Бот никогда не спрашивает номер карты."""),
+🚌 Для автобусов с этим профилем работает и автобронь: «🤖 Автобронь».
+
+🔒 Номер документа и ПИНФЛ хранятся в зашифрованном виде. Имя и телефон видит администратор. Сообщение с данными для копирования само удаляется через 10 минут. Удалите профиль, и он исчезнет из базы."""),
         "student": ("🎓 Студентам 50%", """🎓 <b>Студенческая скидка</b>
 
 На зимних каникулах (18 декабря – 21 января) билет на поезд для студентов дешевле на 50%.
@@ -181,39 +177,45 @@ Javob topmadingizmi? «✍️ Adminga yozish» ni bosing."""),
 
 <b>На сайте:</b> заполните данные пассажира, отметьте «Я студент» и введите ПИНФЛ.
 <b>С ботом быстрее:</b> в «🎓 Студентам 50%» создайте профиль студента. Когда появится место, ПИНФЛ тоже будет в «📋 Данные пассажира», готовый для копирования."""),
-        "plan": ("⭐️ Тариф и оплата", """⭐️ <b>Тариф и оплата</b>
+        "auto": ("🤖 Автобронь", """🤖 <b>Автобронь</b>
 
-Что бесплатно, что в Pro и сколько стоит, написано в разделе «⭐️ Тариф».
+🚌 <b>Для автобусов работает</b>
+1. В «👤 Пассажиры» введите данные того, кому нужен билет.
+2. В «🎫 Найти билет» выберите автобус и на шаге «На кого бронировать автобус?» отметьте этого человека. Если отметить нескольких, каждому бронируется отдельное место.
+3. Как только появится место, бот забронирует его на имя этого человека: придёт сообщение «✅ МЕСТО ЗАБРОНИРОВАНО». Регистрироваться на сайте не нужно.
+4. Нажмите «💳 Оплатить»: откроется страница оплаты сайта, карту вы вводите там сами.
+5. Оплатите и нажмите «✅ Оплачено»: придёт ссылка на билет.
 
-<b>Как получить Pro:</b>
-1. Выберите срок в «⭐️ Тариф».
-2. Переведите деньги на указанную карту.
-3. Отправьте боту фото чека.
-4. Администратор проверит, и Pro откроется сам.
+⏰ На оплату есть около 8 минут. За 1,5 минуты до конца кнопка оплаты закрывается сама, чтобы деньги не списались впустую. Не оплатите — место освободится. Тому, кто за день не оплатил 4 брони, в этот день больше не бронируем.
 
-Когда срок закончится, поиски не удалятся: бот продолжит присылать уведомления."""),
+В поиске без автоброни под сигналом тоже есть кнопка «⚡️ Забронировать».
+
+🚆 <b>Для поездов: в разработке</b>
+Пока бот пишет, как только появится место, и открывает страницу именно этого поезда. На сайт вы входите под своим аккаунтом и место берёте сами; данные пассажира копируются нажатием из «📋 Данные пассажира».
+
+Бот бесплатный. Он никогда не спрашивает номер карты и пароль от сайта."""),
         "faq": ("❓ Вопросы и ответы", """❓ <b>Частые вопросы</b>
 
-<b>Бот сам покупает билет?</b>
-Нет. Он находит место, в автобусе ещё и бронирует его, а оплачиваете вы сами.
+<b>Бот платный?</b>
+Нет, он бесплатный для всех.
 
-<b>Почему в поезде бот не бронирует сам?</b>
-Железнодорожный сайт пускает в аккаунт только человека, а бота возвращает. Бот это правило не обходит: он находит место, открывает его страницу и готовит данные для копирования.
+<b>Бот сам покупает билет?</b>
+Нет. В автобусе бот бронирует место, а оплачиваете вы сами. Для поезда бот находит место и открывает его страницу, а билет вы берёте на сайте сами: автобронь там в разработке.
 
 <b>Почему бот написал, что место есть, а его нет?</b>
 Его уже взял другой человек: иногда место не держится и минуты. Перед праздниками так бывает часто.
 
 <b>На сайте место видно, а бот не написал. Почему?</b>
-Маршруты проверяются по очереди, обычно раз в несколько минут. В Pro без очереди. Проверьте и фильтр: тип вагона, полка, число мест.
+Маршруты проверяются по очереди, обычно раз в минуту. Проверьте и фильтр: тип вагона, полка, число мест.
 
 <b>Можно следить за несколькими днями или городами?</b>
-Да. Отметьте несколько дней в календаре и несколько городов в «Куда».
+Да. Отметьте несколько дней в календаре и несколько городов в «Куда». Чем меньше дней, тем быстрее идёт проверка.
 
 <b>Мои данные в безопасности?</b>
-Паспортные данные зашифрованы; удалите профиль, и он исчезнет из базы. Автобусный билет, купленный через автобронь, хранится в общем аккаунте бота, поэтому его видит и администратор.
+Номер документа и ПИНФЛ зашифрованы; они отправляются на сайт только при бронировании автобуса. Имя и телефон видит администратор. Удалите профиль, и он исчезнет из базы.
 
 <b>Можно вернуть билет?</b>
-Да, по правилам сайта. Если это автобусный билет через автобронь, нажмите «✍️ Написать админу»: администратор вернёт его из аккаунта. Деньги придут на ту карту, с которой платили.
+Да, по правилам сайта. Если это автобусный билет через автобронь, нажмите «✍️ Написать админу»: администратор вернёт его из общего аккаунта.
 
 Не нашли ответ? Нажмите «✍️ Написать админу»."""),
     },
@@ -248,36 +250,31 @@ To change, pause or delete: “📋 My searches”."""),
         "signal": ("🚨 When an alert comes", """🚨 <b>When an alert comes</b>
 
 1. Tap “🎫 Choose the seat”: that exact trip opens.
-2. Choose the seat, enter the passenger details and pay.
-3. Bought it? Tap “✅ I bought it” and the search stops.
-
-🚆 <b>Faster for trains</b>
-• <a href="https://eticket.uzrailpass.uz/en/cabinet/new-passenger">Add the passenger to the site in advance</a>, once. When a seat appears, pick them in “add from list”: the form fills itself in.
-• In Pro, the alert also has “📋 Passenger details”: tap to copy the surname, date, document number and PINFL.
+2. Sign in to the site with your own account and pick the seat.
+3. Tap “📋 Passenger details”: the surname, date and document number copy with a tap; paste them on the site.
+4. Pay and tap “✅ I bought it”: the search stops.
 
 ⚡️ <b>To make it in time</b>
-• Sign in to avtoticket.uz in advance: it remembers you. The railway site asks you to sign in on every new page: with the Google or Telegram button you don't need a password. If the first tap gives an error, tap again.
-• Keep your card at hand.
-• Before holidays a seat is gone in a minute. If you keep missing the bus, turn on auto-booking: the bot reserves the seat itself.
+• Sign in to avtoticket.uz with your email in advance: it remembers you.
+• The railway site asks you to sign in on every new page: with the Google or Telegram button you don't need a password. If the first tap gives an error, tap again.
+• For trains, <a href="https://eticket.uzrailpass.uz/en/cabinet/new-passenger">add the passenger to the site in advance</a>: when a seat appears, pick them under “saved passengers” and the form fills itself in.
+• Keep your card at hand. Before holidays a seat is gone in a minute.
+• If you keep missing the bus, turn on auto-booking: the bot reserves the seat itself (“🤖 Auto-booking”).
 
 “⌛️ Someone else took this seat” means a seat appeared but was taken before you. The search goes on by itself."""),
-        "book": ("⚡️ Auto-booking", """⚡️ <b>Auto-booking</b>
+        "people": ("👤 Passenger details", """👤 <b>Passenger details</b>
 
-In “👤 Passengers”, create a profile for the person who needs the ticket and tap “🎫 Find a ticket for this person” in it. You can add several people.
+When a seat appears, most of the time goes on typing the passenger details. Enter them in the bot once.
 
-🚌 <b>On buses the bot reserves the seat</b>
-1. The moment a seat appears, it takes it for the person you chose: you get “✅ SEAT RESERVED”. No need to register on the site.
-2. Tap “💳 Pay”: the payment page opens and you enter your card there yourself.
-3. Pay and tap “✅ I paid”: you get the ticket link.
-⏰ You have about 8 minutes to pay. The payment button closes by itself 1.5 minutes before the end, so that no money is taken in vain. If you don't pay, the seat is released.
+1. “👤 Passengers” → “➕ Add a passenger”. The details of whoever needs the ticket: surname, first name, date of birth, document number, phone.
+2. When an alert comes, tap “📋 Passenger details”. Each value copies with a tap: paste it into the field on the site.
+3. The 🚆 train and 🚌 bus sites have different fields; the bot gives the details in the right order for each.
 
-🚆 <b>On trains you reserve it yourself</b>
-The railway site doesn't let the bot into an account, so the bot finds the seat and opens that exact train's page.
-1. In advance: tap “🚆 Add to the site in advance” in the profile and enter the passenger on the site once.
-2. When the alert comes: open the page, sign in to your own account and choose the seat.
-3. Pick the passenger in “add from list” and pay. If you haven't added them, copy the details from “📋 Passenger details”.
+You can keep profiles for several people: the bot asks whose details you need.
 
-🔒 Passport details are stored encrypted, and those sent for copying are deleted in 10 minutes. The bot never asks for your card number."""),
+🚌 On buses, auto-booking works with this profile too: “🤖 Auto-booking”.
+
+🔒 The document number and PINFL are stored encrypted. The administrator can see the name and phone number. The message with details to copy deletes itself after 10 minutes. Delete a profile and it is erased from the database."""),
         "student": ("🎓 Students 50%", """🎓 <b>Student discount</b>
 
 During the winter break (18 December – 21 January) train tickets are 50% off for students.
@@ -288,39 +285,45 @@ During the winter break (18 December – 21 January) train tickets are 50% off f
 
 <b>On the site:</b> fill in the passenger details, tick “I am a student” and enter the PINFL.
 <b>Faster with the bot:</b> create a student profile in “🎓 Students 50%”. When a seat appears, the PINFL is in “📋 Passenger details” too, ready to copy."""),
-        "plan": ("⭐️ Plan and payment", """⭐️ <b>Plan and payment</b>
+        "auto": ("🤖 Auto-booking", """🤖 <b>Auto-booking</b>
 
-What is free, what is in Pro and the prices are listed in “⭐️ Plan”.
+🚌 <b>Works for buses</b>
+1. Under “👤 Passengers”, enter the details of whoever needs the ticket.
+2. In “🎫 Find a ticket”, choose the bus and tick that person at “Who should I book the bus for?”. Tick several people and each gets a separate seat.
+3. The moment a seat appears, the bot reserves it in that person's name: you get “✅ SEAT RESERVED”. No need to register on the site.
+4. Tap “💳 Pay”: the site's payment page opens and you enter your card there yourself.
+5. Pay and tap “✅ I paid”: the ticket link arrives.
 
-<b>How to get Pro:</b>
-1. Choose the period in “⭐️ Plan”.
-2. Transfer the money to the card shown.
-3. Send the bot a photo of the receipt.
-4. The administrator checks it and Pro opens by itself.
+⏰ You have about 8 minutes to pay. The pay button closes itself 1.5 minutes before the end, so money isn't taken for nothing. If you don't pay, the seat is released. Someone who leaves 4 bookings unpaid in a day gets no more that day.
 
-When it ends, your searches are not deleted: the bot keeps notifying you."""),
+A search without auto-booking also has a “⚡️ Book” button under the alert.
+
+🚆 <b>Trains: in progress</b>
+For now the bot messages you the moment a seat appears and opens the page of that exact train. You sign in to the site with your own account and take the seat yourself; the passenger details copy with a tap from “📋 Passenger details”.
+
+The bot is free. It never asks for your card number or your site password."""),
         "faq": ("❓ Questions", """❓ <b>Common questions</b>
 
-<b>Does the bot buy the ticket itself?</b>
-No. It finds the seat, on buses it also reserves it, and you pay yourself.
+<b>Is the bot paid?</b>
+No, it is free for everyone.
 
-<b>Why doesn't it reserve train seats itself?</b>
-The railway site lets only a person into an account and turns the bot away. The bot doesn't work around that rule: it finds the seat, opens its page and gets the details ready to copy.
+<b>Does the bot buy the ticket itself?</b>
+No. On buses the bot reserves the seat and you pay yourself. For trains the bot finds the seat and opens its page, and you get the ticket on the site yourself: auto-booking there is in progress.
 
 <b>It said there was a seat, but there is none?</b>
 Someone else has taken it: sometimes a seat doesn't last a minute. This is common before holidays.
 
 <b>I see a seat on the site, why no message?</b>
-Routes are checked in turn, usually every few minutes. On Pro there is no queue. Check the filter too: car type, berth, number of seats.
+Routes are checked in turn, usually once a minute. Check the filter too: car type, berth, number of seats.
 
 <b>Can I watch several days or cities?</b>
-Yes. Pick several days in the calendar and several cities in “To”.
+Yes. Pick several days in the calendar and several cities in “To”. The fewer the days, the faster each round of checks.
 
 <b>Is my data safe?</b>
-Passport details are encrypted; delete a profile and it is erased from the database. A bus ticket bought through auto-booking stays in the bot's shared account, so the administrator can see it too.
+The document number and PINFL are encrypted; they are sent to the site only when a bus seat is reserved. The administrator can see your name and phone number. Delete a profile and it is erased from the database.
 
 <b>Can I return a ticket?</b>
-Yes, under the site's rules. If it is a bus ticket bought through auto-booking, tap “✍️ Contact admin”: the administrator returns it from the account. The money goes back to the card that paid.
+Yes, under the site's rules. If it is a bus ticket bought through auto-booking, tap “✍️ Contact admin”: the administrator returns it from the shared account.
 
 No answer here? Tap “✍️ Contact admin”."""),
     },

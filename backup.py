@@ -23,17 +23,17 @@ from aiogram.exceptions import (TelegramAPIError, TelegramBadRequest, TelegramCo
 from aiogram.types import BufferedInputFile, InputMediaDocument, Message
 
 import config
-from i18n import t
+from i18n import LANGS, T, t
 from storage import DB
 
 log = logging.getLogger("nusxa")
 FILE = "chipta_bot_baza.db"
 # Shular o'zgarsa, yangi nusxa olinadi. Signal holati (seen) tez-tez almashadi, shuning uchun u kamroq yuklanadi.
-WATCHED = ("SELECT id,name,status,lang,pro_until,person,pro_ask FROM users", "SELECT * FROM watches", "SELECT * FROM people",
-           "SELECT * FROM accounts", "SELECT * FROM payments", "SELECT * FROM bookings",
-           "SELECT * FROM meta WHERE key NOT LIKE 'n!_%' ESCAPE '!'")
-CALM = ("SELECT watch_id,mode,key,date,state,acked FROM seen", "SELECT * FROM meta", "SELECT id,answered FROM questions",
-        "SELECT id,username,last FROM users")
+WATCHED = ("SELECT id,name,status,lang,day_limit FROM users", "SELECT * FROM watches", "SELECT * FROM people", "SELECT * FROM meta",
+           "SELECT * FROM accounts", "SELECT * FROM bookings", "SELECT * FROM opened")
+# Jurnal har yozuvda emas, har 100 ta yangi yozuvda saqlanadi: server qayta yonsa, ko'pi bilan shuncha harakat yo'qoladi.
+CALM = ("SELECT watch_id,mode,key,date,state,acked FROM seen", "SELECT id,answered FROM questions",
+        "SELECT id,username,last FROM users", "SELECT COALESCE(MAX(id),0)/100 FROM events")
 CALM_EVERY = 12         # har 10 soniyalik aylanishning nechtasida bir (2 daqiqa)
 DAILY = 9               # to'liq nusxa har kuni shu soatda (Toshkent vaqti)
 BUSY = (TelegramNetworkError, TelegramServerError, TelegramRetryAfter, ClientError, asyncio.TimeoutError)
@@ -200,8 +200,7 @@ def snapshot(db: DB) -> bytes:
 async def send_dump(bot: Bot, db: DB, lang: str) -> None:
     when, day_ago = config.now(), time.time() - 86400
     text = t(lang, "dump", when=f"{when:%d.%m.%Y %H:%M}", n=db.count(), new=db.count("created>=?", day_ago),
-             pro=db.count("(status='owner' OR pro_until<0 OR pro_until>?)", time.time()), w=len(db.watches(active=True)),
-             pay=len(db.payments("ok")))
+             w=len(db.watches(active=True)), p=db.people_count(), e=db.events_total(), b=sum(db.bookings_count().values()))
     await bot.send_document(db.owner(), BufferedInputFile(snapshot(db), f"chipta_bot_baza_{when:%Y-%m-%d_%H-%M}.db"), caption=text)
 
 
@@ -226,51 +225,83 @@ async def daily(bot: Bot, db: DB) -> None:
         await asyncio.sleep(30)
 
 
+STATES = {"owner": "admin", "ok": "faol", "no": "bloklangan", "": "kirmagan"}
+BOOKED = {"held": "to'lov kutilmoqda", "paid": "to'langan", "ended": "to'lanmagan"}
+# Excel ustunlari o'zbekcha: fayl admin uchun. Jurnaldagi harakat nomlari ham shu yerda.
+EVENTS = {"join": "botga qo'shildi", "lang": "tilni tanladi", "menu": "menyu", "tap": "tugmani bosdi", "text": "yozdi",
+          "watch_full": "kunlik cheklovga yetdi", "book": "bron boshlandi", "booked": "joy band qilindi", "book_fail": "bron bo'lmadi",
+          "paid": "chipta to'landi", "unpaid": "bron to'lanmadi", "limit": "cheklovi o'zgartirildi", "desk": "bron hisobi",
+          "watch_add": "qidiruv ochdi", "watch_del": "qidiruvni o'chirdi",
+          "watch_pause": "qidiruvni to'xtatdi", "watch_resume": "qidiruvni davom ettirdi", "watch_days": "kunlarni o'zgartirdi",
+          "watch_filter": "filtrni o'zgartirdi", "watch_end": "qidiruv muddati tugadi", "check": "hozir tekshirdi", "signal": "signal oldi",
+          "remind": "eslatma oldi", "seen": "«Ko'rdim» ni bosdi", "got": "«Chipta oldim» ni bosdi", "person_add": "yo'lovchi qo'shdi",
+          "person_edit": "yo'lovchini o'zgartirdi", "person_del": "yo'lovchini o'chirdi", "copy": "yo'lovchi ma'lumotini nusxaladi",
+          "ask": "adminga yozdi", "answer": "admin javob berdi", "block": "bloklandi", "unblock": "blokdan chiqarildi",
+          "left": "botni to'xtatdi"}
+
+
+def _moment(ts):
+    return datetime.fromtimestamp(ts, config.TZ).replace(tzinfo=None, microsecond=0) if ts and ts > 0 else None
+
+
+def _safe(line: list) -> list:
+    """ "=" bilan boshlangan ism formulaga aylanib ketmasin."""
+    return [f"'{x}" if isinstance(x, str) and x.startswith(("=", "+", "-", "@")) and not x[1:2].isdigit() else x for x in line]
+
+
+def _daily(db: DB) -> tuple[list[str], list[list]]:
+    """Kunlik statistika: har bir kun bitta qator, har bir harakat bitta ustun."""
+    kinds = [k for k in EVENTS if k not in ("menu", "tap", "text")]
+    table: dict[str, dict[str, int]] = {}
+    for r in db.days(400):
+        table.setdefault(r["day"], {})[r["kind"]] = r["n"]
+    return ["Kun", *(EVENTS[k][:1].upper() + EVENTS[k][1:] for k in kinds)], [[day, *(row.get(k, 0) for k in kinds)] for day, row in table.items()]
+
+
 def excel(db: DB) -> bytes:
-    """Foydalanuvchilar, qidiruvlar, to'lovlar va bronlar. Pasport, JSHSHIR va parollar bu yerga CHIQMAYDI."""
+    """Foydalanuvchilar, yo'lovchilar (ism va telefon), qidiruvlar, bronlar va kunlik statistika. Hujjat raqami va JSHSHIR bu yerga CHIQMAYDI."""
     from openpyxl import Workbook                                # faqat kerak bo'lganda yuklanadi: xotira tejaladi
     from openpyxl.styles import Alignment, Font, PatternFill
     from openpyxl.utils import get_column_letter
 
     import texts
 
-    moment = lambda ts: datetime.fromtimestamp(ts, config.TZ).replace(tzinfo=None, microsecond=0) if ts and ts > 0 else None
     people = {u["id"]: u for u in db.c.execute("SELECT * FROM users").fetchall()}
     name = lambda uid: (people[uid]["name"] or "") if uid in people else ""
-    states = {"owner": "admin", "ok": "faol", "no": "bloklangan", "": "kirmagan"}
-    pay_states = {"wait": "kutilmoqda", "ok": "tasdiqlangan", "no": "rad etilgan"}
-    book_states = {"held": "to'lov kutilmoqda", "paid": "to'langan", "ended": "muddati tugagan"}
     transport = {"train": "poyezd", "bus": "avtobus"}
     profiles = dict(db.c.execute("SELECT user_id, COUNT(*) FROM people GROUP BY user_id").fetchall())
+    did: dict[int, dict[str, int]] = {}
+    for uid, kind, n in db.c.execute("SELECT user_id, kind, COUNT(*) FROM events GROUP BY user_id, kind"):
+        did.setdefault(uid, {})[kind] = n
     watches = db.watches()
     created = {r["id"]: r["created"] for r in db.c.execute("SELECT id, created FROM watches").fetchall()}
+    count = lambda uid, kind: did.get(uid, {}).get(kind, 0)
 
     sheets = {
-        "Foydalanuvchilar": (["ID", "Ism", "Username", "Til", "Holati", "Tarif", "Pro tugashi", "Qo'shilgan", "Oxirgi faollik", "Qidiruvlar",
-                              "Profillar", "To'lagan, so'm"],
-                             [[u["id"], u["name"], u["username"] and "@" + u["username"], u["lang"], states.get(u["status"], u["status"]),
-                               "Pro" if db.pro(u["id"]) else "Oddiy", "muddatsiz" if db.pro_until(u["id"]) < 0 else moment(u["pro_until"]),
-                               moment(u["created"]), moment(u["last"]), sum(w.user_id == u["id"] for w in watches), profiles.get(u["id"], 0),
-                               db.income(uid=u["id"])] for u in people.values()]),
-        "Qidiruvlar": (["№", "Foydalanuvchi ID", "Ism", "Yo'nalish", "Transport", "Kunlar", "Vagon", "Joy", "Nechta joy", "Avto-bron", "Holati",
-                        "Ochilgan"],
+        "Foydalanuvchilar": (["ID", "Ism", "Username", "Til", "Holati", "Qo'shilgan", "Oxirgi faollik", "Qidiruvlar", "Profillar",
+                              "Ochgan qidiruvlari", "Olgan signallari", "«Chipta oldim»", "Tekshiruvlar", "Savollar", "Telefon (profildan)"],
+                             [[u["id"], u["name"], u["username"] and "@" + u["username"], u["lang"], STATES.get(u["status"], u["status"]),
+                               _moment(u["created"]), _moment(u["last"]), sum(w.user_id == u["id"] for w in watches), profiles.get(u["id"], 0),
+                               count(u["id"], "watch_add"), count(u["id"], "signal"), count(u["id"], "got"), count(u["id"], "check"),
+                               count(u["id"], "ask"), ", ".join(dict.fromkeys(p.phone for p in db.people(u["id"])))] for u in people.values()]),
+        "Qidiruvlar": (["№", "Foydalanuvchi ID", "Ism", "Yo'nalish", "Transport", "Kunlar", "Vagon", "Joy", "Nechta joy", "Holati", "Ochilgan"],
                        [[w.id, w.user_id, name(w.user_id), texts.route(w), ", ".join(transport[m] for m in w.modes), texts.days(w.dates),
                          ", ".join(w.classes) or "farqi yo'q", ", ".join(texts.berth(b, "uz") for b in w.berths) or "farqi yo'q", w.need,
-                         "ha" if w.person else "yo'q", "to'xtatilgan" if w.paused else "faol", moment(created.get(w.id))] for w in watches]),
-        "To'lovlar": (["№", "Foydalanuvchi ID", "Ism", "Muddat, kun", "Summa, so'm", "Holati", "Chek kelgan", "Javob berilgan"],
-                      [[p["id"], p["user_id"], name(p["user_id"]), p["days"], p["amount"], pay_states.get(p["state"], p["state"]),
-                        moment(p["created"]), moment(p["done"])] for p in db.c.execute("SELECT * FROM payments ORDER BY id").fetchall()]),
+                         "to'xtatilgan" if w.paused else "faol", _moment(created.get(w.id))] for w in watches]),
+        "Yo'lovchilar": (["Foydalanuvchi ID", "Kim kiritgan", "Yo'lovchi", "Telefon", "Tug'ilgan yili", "Talaba"],
+                         [[u, name(u), p.full, p.phone, p.born.year, "ha" if p.discount else "yo'q"] for u in people for p in db.people(u)]),
         "Bronlar": (["№", "Foydalanuvchi ID", "Ism", "Reys", "Joy", "Narxi, so'm", "Holati", "Band qilingan"],
-                    [[b["id"], b["user_id"], name(b["user_id"]), b["title"], b["seat"], b["amount"], book_states.get(b["state"], b["state"]),
-                      moment(b["created"])] for b in db.c.execute("SELECT * FROM bookings ORDER BY id").fetchall()]),
+                    [[b["id"], b["user_id"], name(b["user_id"]), b["title"], b["seat"], b["amount"], BOOKED.get(b["state"], b["state"]),
+                      _moment(b["created"])] for b in db.c.execute("SELECT * FROM bookings ORDER BY id").fetchall()]),
+        "Kunlik statistika": _daily(db),
     }
     book = Workbook()
     book.remove(book.active)
     for title, (head, lines) in sheets.items():
         sheet = book.create_sheet(title)
         sheet.append(head)
-        for line in lines:                                       # "=" bilan boshlangan ism formulaga aylanib ketmasin
-            sheet.append([f"'{x}" if isinstance(x, str) and x.startswith("=") else x for x in line])
+        for line in lines:
+            sheet.append(_safe(line))
         for i, title_cell in enumerate(sheet[1], 1):
             title_cell.font, title_cell.fill = Font(bold=True, color="FFFFFF"), PatternFill("solid", fgColor="1F6FB2")
             title_cell.alignment = Alignment(vertical="center", wrap_text=True)
@@ -280,9 +311,62 @@ def excel(db: DB) -> bytes:
             for cell in row:
                 if isinstance(cell.value, datetime):
                     cell.number_format = "dd.mm.yyyy hh:mm"
-                elif isinstance(cell.value, int) and "so'm" in head[cell.column - 1]:
-                    cell.number_format = "#,##0"
         sheet.freeze_panes, sheet.auto_filter.ref = "A2", sheet.dimensions
+    out = io.BytesIO()
+    book.save(out)
+    return out.getvalue()
+
+
+JOURNAL_ROWS = 20_000
+
+
+def journal(db: DB) -> bytes:
+    """Jurnal Excel faylida: kim (ismi, username, telefoni), qachon, nima qildi (oxirgi 20 000 yozuv) va kunlik statistika.
+    Yozuvlar ko'p bo'lishi mumkin, shuning uchun fayl qatorma-qator yoziladi: server xotirasi to'lib qolmaydi."""
+    from openpyxl import Workbook
+    from openpyxl.cell import WriteOnlyCell
+    from openpyxl.styles import Font, PatternFill
+    from openpyxl.utils import get_column_letter
+
+    names = {u["id"]: (u["name"] or "", u["username"] or "") for u in db.c.execute("SELECT id, name, username FROM users")}
+    phones: dict[int, str] = {}
+
+    def phone(uid: int) -> str:
+        """Shu odam yo'lovchi profillarida kiritgan telefon(lar). Telegram odamning o'z raqamini botga bermaydi."""
+        if uid not in phones:
+            phones[uid] = ", ".join(dict.fromkeys(p.phone for p in db.people(uid) if p.phone))
+        return phones[uid]
+
+    book = Workbook(write_only=True)
+
+    def sheet(title: str, head: list[str], widths: list[int]):
+        s = book.create_sheet(title)
+        for i, width in enumerate(widths):
+            s.column_dimensions[get_column_letter(i + 1)].width = width
+        s.freeze_panes = "A2"
+        cells = []
+        for x in head:
+            cell = WriteOnlyCell(s, value=x)
+            cell.font, cell.fill = Font(bold=True, color="FFFFFF"), PatternFill("solid", fgColor="1F6FB2")
+            cells.append(cell)
+        s.append(cells)
+        return s
+
+    log_sheet = sheet("Jurnal", ["Vaqt", "Foydalanuvchi ID", "Ism", "Username", "Telefon (profildan)", "Harakat", "Tafsilot"], [18, 16, 26, 18, 22, 30, 70])
+    for e in db.c.execute("SELECT * FROM events ORDER BY id DESC LIMIT ?", (JOURNAL_ROWS,)):
+        who, username = names.get(e["user_id"], ("", ""))
+        detail = e["detail"] or ""
+        if e["kind"] == "menu":
+            detail = t("uz", detail) if detail in T else detail
+        elif e["kind"] in ("lang", "join"):
+            detail = LANGS.get(detail, detail)
+        cell = WriteOnlyCell(log_sheet, value=_moment(e["at"]))
+        cell.number_format = "dd.mm.yyyy hh:mm:ss"
+        log_sheet.append([cell, *_safe([e["user_id"], who, username and "@" + username, phone(e["user_id"]), EVENTS.get(e["kind"], e["kind"]), detail])])
+    head, lines = _daily(db)
+    day_sheet = sheet("Kunlik statistika", head, [12] + [16] * (len(head) - 1))
+    for line in lines:
+        day_sheet.append(line)
     out = io.BytesIO()
     book.save(out)
     return out.getvalue()
@@ -310,7 +394,6 @@ def look(path: Path, vault) -> dict | None:
             secrets = [r[0] for r in c.execute("SELECT data FROM people")] if "people" in tables else []
             return {"users": number("SELECT COUNT(*) FROM users WHERE status IN('owner','ok')"),
                     "watches": number("SELECT COUNT(*) FROM watches"),
-                    "payments": number("SELECT COUNT(*) FROM payments WHERE state='ok'") if "payments" in tables else 0,
                     "last": number(f"SELECT MAX({'MAX(created, last)' if 'last' in columns else 'created'}) FROM users"),
                     "people": len(secrets), "open": sum(vault.unseal(x) is not None for x in secrets)}
         finally:

@@ -424,6 +424,7 @@ class Telegram:
         self.files: dict[str, bytes] = {}
         self.pinned: dict[int, int] = {}
         self.blocked: set[int] = set()
+        self.slow = 0.0                                 # Telegram har bir xabarni shuncha soniyada qabul qilyapti
         self.n, self.u = 100, 0
 
     def app(self) -> web.Application:
@@ -485,6 +486,8 @@ class Telegram:
         if method == "getFile":
             return reply({"file_id": d["file_id"], "file_unique_id": "u", "file_path": d["file_id"]})
         if method in ("sendMessage", "sendPhoto", "sendDocument", "copyMessage"):
+            if self.slow:
+                await asyncio.sleep(self.slow)
             extra = {"text": d["text"]} if method == "sendMessage" else {}
             if method == "sendDocument":
                 name = d["document"].split("://")[-1] if isinstance(d["document"], str) else d["document"]["name"]
@@ -544,6 +547,7 @@ class Telegram:
                 for b in row:
                     if label in b["text"] and "callback_data" in b:
                         m = {k: v for k, v in self.chats[uid][mid].items() if k[0] != "_"}
+                        m["reply_markup"] = self.chats[uid][mid]["_kb"]          # haqiqiy Telegramdagidek: xabar tugmalari bilan keladi
                         return await self._push(callback_query={"id": str(self.u), "from": self._from(uid), "chat_instance": "1", "message": m, "data": b["callback_data"]})
         raise AssertionError(f"'{label}' tugmasi yo'q. Bor tugmalar: {self.buttons(uid)}")
 

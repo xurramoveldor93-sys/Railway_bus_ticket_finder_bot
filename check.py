@@ -1,7 +1,6 @@
 """Telegramsiz tez tekshiruv: saytlar shu kompyuterdan ochilyaptimi va hozir joy bormi.
 
 Misol:  python check.py Toshkent Sherobod 2026-12-28
-        python check.py --bron          avto-bronni (avtobus) haqiqiy saytda sinaydi, lekin joyni BAND QILMAYDI (bron_sinov.bat)
 Natija ekranda va data/tekshir.log faylida qoladi.
 """
 from __future__ import annotations
@@ -9,16 +8,12 @@ from __future__ import annotations
 import asyncio
 import logging
 import sys
-import time
 from datetime import date, timedelta
-from getpass import getpass
 
 import places
 import texts
-from booking import BookError, BusDesk, RailDesk
 from config import Config, now
-from people import Person
-from sites import Avtoticket, Browser, Railway, SiteError, Trip
+from sites import Avtoticket, Browser, Railway, SiteError
 
 CFG = Config.load()
 LOG = CFG.data_dir / "tekshir.log"
@@ -84,58 +79,12 @@ async def run(routes: list[tuple[str, str]], day: str) -> int:
     return bad
 
 
-# ---------------------------------------------------------------- avto-bron sinovi
-
-SOMEONE = Person(last="SINOVCHI", first="SINOV", mid="", birth="1999-06-15", sex="M", kind="pass", doc="AA0000000", phone="+998900000000")
-
-
-async def with_seats(browser: Browser, mode: str, frm: places.Place, dest: places.Place) -> Trip | None:
-    """Yaqin kunlardagi joyi bor birinchi reys."""
-    client = Avtoticket(browser, CFG.avto_url) if mode == "bus" else Railway(browser, CFG.rail_url)
-    for n in range(1, 30):
-        day = (now().date() + timedelta(days=n)).isoformat()
-        trips = (await client.trips(frm.bus, dest.bus, day))[0] if mode == "bus" else await client.trains(frm.rail, dest.rail, day)
-        if good := [t for t in trips if t.open > 0 and t.checkable]:
-            return good[0]
-        print(f"   {texts.day(day)}: joy yo'q")
-    return None
-
-
-async def try_booking() -> int:
-    print("Avto-bron sinovi. Brauzer oynasi ochiladi, bot hisobingizga kiradi, joy tanlaydi va o'ylab topilgan yo'lovchi ma'lumotini\n"
-          "to'ldiradi. Oxirgi tugma (band qilish) BOSILMAYDI. Login va parol hech qayerga yozilmaydi.\n")
-    mode = "train" if CFG.rail_desk and input("1 = poyezd, 2 = avtobus: ").strip() != "2" else "bus"
-    login, password = input("Saytga kiradigan email yoki telefon (+998...): ").strip(), getpass("Parol (yozganingiz ko'rinmaydi): ")
-    LOG.write_text(f"{now():%Y-%m-%d %H:%M:%S} bron sinovi, {mode}\n", "utf-8")
-    browser = Browser(CFG.browser, window=True)
-    desk = BusDesk(browser, CFG.avto_url, login, password) if mode == "bus" else RailDesk(browser, CFG.rail_url, login, password)
-    try:
-        trip = await with_seats(browser, mode, pick("Toshkent"), pick("Termiz"))
-        if not trip:
-            say("Joyi bor reys topilmadi, keyinroq urinib ko'ring.")
-            return 1
-        say(f"Reys: {texts.day(trip.date)}, {trip.label}, {trip.open} ta joy")
-        began = time.monotonic()
-        held = await desk.book(trip, SOMEONE, dry=True)
-        say(f"✅ Hammasi to'ldirildi: {texts.seat_name(held.place, 'uz')}; {held.note}. {time.monotonic() - began:.0f} soniya ketdi.")
-        await asyncio.sleep(5)
-        return 0
-    except (BookError, SiteError) as e:
-        say(f"❌ {desk.step or 'reys qidirish'}: {e}\nShu yozuvni Claude'ga ko'rsating.")
-        await asyncio.sleep(20)          # oynada nima turganini ko'rib olish uchun
-        return 1
-    finally:
-        await browser.close()
-
-
 if __name__ == "__main__":
     logging.basicConfig(level=logging.WARNING)
     args = sys.argv[1:]
-    if args == ["--bron"]:
-        sys.exit(asyncio.run(try_booking()))
     tomorrow = (now().date() + timedelta(days=1)).isoformat()
     if len(args) >= 2:
         when = args[2] if len(args) > 2 else tomorrow
         date.fromisoformat(when)
         sys.exit(asyncio.run(run([(args[0], args[1])], when)))
-    sys.exit(asyncio.run(run([("Toshkent", "Sherobod"), ("Toshkent", "Termiz")], max("2026-12-28", tomorrow))))
+    sys.exit(asyncio.run(run([("Toshkent", "Sherobod"), ("Toshkent", "Termiz")], tomorrow)))

@@ -34,28 +34,28 @@ import backup
 import dates
 import pay
 import places
-import pro
-import shop
+import profiles
 import support
 import texts
-from booking import Booker
+from booking import MODE, Booker
 from config import TZ, Config, now, save_env
 from i18n import CHOOSE, LANGS, MONTH_TITLES, WEEK_SHORT, guess, t
-from pay import PayTell
+from pay import BookTell
 from people import Vault
-from pro import Profile, ProTell, by_hand, copy_key, ready_note, trip_tag, watch_keys, who_is
-from shop import ShopTell, mention, upsell
-from sites import BERTHS, Avtoticket, Browser, Railway, SiteError, Status, Trip
-from storage import MAX_DAYS, DB, Seen, Watch
-from texts import escape
-from ui import CHECK, LANG, LIST, LOCKS, MENU_TEXTS, NEW, choice, commands, menu, rows, tag
+from profiles import Profile, copy_key, ready_note, trip_tag, watch_keys, who_is
+from sites import BERTHS, Avtoticket, Browser, Railway, SiteError, Status
+from storage import DB, Seen, Watch
+from support import Talk
+from texts import escape, mention
+from ui import AUTO, CHECK, LANG, LIST, LOCKS, MENU_TEXTS, NEW, choice, commands, menu, rows, section, tag
 from watcher import Watcher, free_for
 
 log = logging.getLogger("bot")
 router = Router()
 
 MAX_DESTS, HORIZON = 5, 120
-MENU_VERSION = "5"          # menyu tugmalari o'zgarsa, shu raqam oshiriladi: hammaga yangi menyu yuboriladi
+SEND_GAP = 0.04             # bot o'zi yuboradigan xabarlar orasi: Telegram bir soniyada 30 tadan ortig'ini qabul qilmaydi
+MENU_VERSION = "7"          # menyu tugmalari o'zgarsa, shu raqam oshiriladi: hammaga yangi menyu yuboriladi
 CLASSES = ["Plaskart", "Kupe", "SV", "O'tirish joyi", "Umumiy"]
 LINK = re.compile(r"avtoticket\.uz/(trips|tickets)/(\d+)/(\d+)/(\d{4}-\d{2}-\d{2})(?:/(\d+))?(?:/(\d+))?")
 
@@ -66,26 +66,43 @@ class New(StatesGroup):
 
 # ---------------------------------------------------------------- xabar yuborish
 
-class Tell(ProTell, PayTell, ShopTell):
+class Tell(BookTell):
     """Kuzatuvchi topgan narsani har kimga o'z tilida Telegramga yetkazadi."""
 
     def __init__(self, bot: Bot, db: DB, cfg: Config):
         self.bot, self.db, self.cfg = bot, db, cfg
         self.booker: Booker | None = None
+        self._gate, self._next = asyncio.Lock(), 0.0
 
     def lang(self, uid: int) -> str:
         return self.db.lang(uid) or "uz"
 
+    @staticmethod
+    def title(w: Watch) -> str:
+        return texts.title(w)
+
+    async def _slot(self) -> None:
+        """Bir reys haqida yuzlab odamga birdan xabar ketsa ham, Telegram chegarasidan oshmaydi."""
+        async with self._gate:
+            wait = self._next - time.monotonic()
+            if wait > 0:
+                await asyncio.sleep(wait)
+            self._next = max(time.monotonic(), self._next) + SEND_GAP
+
     async def _send(self, uid: int, text: str, kb=None, silent: bool = False) -> Message | None:
         for attempt in range(4):
+            await self._slot()
             try:
                 return await self.bot.send_message(uid, text, reply_markup=kb, disable_notification=silent)
             except TelegramRetryAfter as e:
                 await asyncio.sleep(e.retry_after + 1)
             except TelegramForbiddenError:      # foydalanuvchi botni to'xtatgan
-                for w in self.db.watches(uid):
+                stopped = [w for w in self.db.watches(uid) if not w.paused]
+                for w in stopped:
                     w.paused = True
                     self.db.save(w)
+                if stopped:
+                    self.db.log(uid, "left")
                 return None
             except (TelegramNetworkError, TelegramServerError):
                 if attempt == 3:
@@ -94,31 +111,23 @@ class Tell(ProTell, PayTell, ShopTell):
         return None
 
     async def alert(self, w: Watch, st: Status, n: int, booking: bool = False) -> tuple[int | None, str]:
-        """`booking`: bot shu joyni hozir yo'lovchi nomiga band qilyapti."""
+        """Signal: aynan shu reys sahifasi va tayyor yo'lovchi ma'lumoti bilan. `booking`: bot shu joyni hozir o'zi band qilyapti
+        (avtobus); bo'lmasa va avto-bron ishlab turgan bo'lsa, «⚡️ Bron qilish» tugmasi chiqadi."""
         trip, lang = st.trip, self.lang(w.user_id)
         log.info("SIGNAL %s: %s %s, %s ta joy", texts.route(w), trip.date, trip.label, st.free)
-        self.db.tally("signal", 1)
-        seat = Btn(text=t(lang, "b_seat"), url=texts.link(trip, lang), style="success")
-        keys = [[seat], [Btn(text=t(lang, "b_seen"), callback_data=f"ack:{w.id}:{trip.mode}:{trip.date}:{trip.key}"),
-                         Btn(text=t(lang, "b_got"), callback_data=f"done:{w.id}")]]
-        if not booking and self.booker and self.booker.can(w.user_id, trip):
+        keys = [[Btn(text=t(lang, "b_seat"), url=texts.link(trip, lang), style="success")],
+                copy_key(w, lang, "t" if trip.mode == "train" else "b"),
+                [Btn(text=t(lang, "b_seen"), callback_data=f"ack:{w.id}:{trip.mode}:{trip.date}:{trip.key}"),
+                 Btn(text=t(lang, "b_got"), callback_data=f"done:{w.id}")]]
+        if not booking and self.booker and self.booker.can(trip):
             keys.insert(1, [Btn(text=t(lang, "b_book"), callback_data=f"bk:go:{w.id}:{trip_tag(trip)}", style="primary")])
-        elif by_hand(self.booker, w.user_id, trip.mode):
-            keys.insert(1, copy_key(w, lang))
-        note = t(lang, "a_booking", x=escape(who_is(self.booker, w))) if booking else self.queue_note(w, trip, lang)
+        note = t(lang, "a_booking", x=escape(who_is(self.db, w))) if booking else ""
         msg = await self._send(w.user_id, texts.alert(w, st, n, lang, note), Kb(inline_keyboard=keys))
+        if msg:
+            self.db.log(w.user_id, "signal" if n == 1 else "remind", texts.logged(w, st))
         return (msg.message_id if msg else None), texts.brief(w, st, lang)
 
-    def queue_note(self, w: Watch, trip: Trip, lang: str) -> str:
-        """Avto-bron shu joy uchun navbat kutyaptimi. Hisobni odamning o'zining oldingi broni band qilib turgan bo'lsa, to'lashini eslatamiz."""
-        waits = self.booker.free_at(trip.mode) if self.booker and self.booker.queue.get(w.id) == (trip.date, trip.key) else 0
-        if waits and self.booker.holds(w.user_id, trip.mode):
-            return t(lang, "a_queue_own")
-        return t(lang, "a_queue", t=texts.clock(waits)) if waits else ""
-
     async def held(self, w: Watch, st: Status) -> None:
-        if not self.db.can(w.user_id, "held"):
-            return
         lang = self.lang(w.user_id)
         await self._send(w.user_id, texts.held(w, st, self.cfg.hot_every, lang),
                          Kb(inline_keyboard=[[Btn(text=t(lang, "b_wait"), url=st.trip.url)]]), silent=True)
@@ -151,6 +160,11 @@ class Tell(ProTell, PayTell, ShopTell):
     async def expired(self, w: Watch) -> None:
         await self.plain(w.user_id, "expired", x=texts.title(w, self.lang(w.user_id)))
 
+    async def wipe(self) -> None:
+        """Yo'lovchi ma'lumoti ko'rsatilgan xabarlarni muddati kelganda suhbatdan o'chiradi."""
+        for uid, msg_id in self.db.wipe_due():
+            await self.delete(uid, msg_id)
+
     async def menu(self, uid: int, key: str) -> None:
         """Pastdagi menyu va yozish maydoni yonidagi "Menu" ro'yxatini shu odamning tiliga o'tkazadi."""
         lang, admin = self.lang(uid), uid == self.db.owner()
@@ -166,13 +180,10 @@ class Tell(ProTell, PayTell, ShopTell):
 
     async def search(self, uid: int, state: FSMContext) -> None:
         """Qidiruvning birinchi savolini ochadi (yoki nega ochib bo'lmasligini aytadi)."""
-        lang, (most, _) = self.lang(uid), self.db.limits(uid)
-        if not self.db.can(uid, "tell"):
-            text, kb = upsell(lang)
-            await self._send(uid, text, kb)
-        elif len(self.db.watches(uid)) >= most:
-            text, kb = (t(lang, "e_watches", n=most), None) if self.db.pro(uid) else upsell(lang, t(lang, "limit_watches", n=most))
-            await self._send(uid, text, kb)
+        lang = self.lang(uid)
+        if self.db.left_today(uid) == 0:
+            self.db.log(uid, "watch_full", f"kunlik cheklov: {self.db.daily_limit(uid)}")
+            await self._send(uid, t(lang, "limit_day", n=self.db.daily_limit(uid)), more_kb(lang))
         else:
             await begin(self, uid, state, lang)
 
@@ -183,6 +194,11 @@ class Tell(ProTell, PayTell, ShopTell):
                 inline_keyboard=[[Btn(text="👤", callback_data=f"adm:user:{uid}")]]), silent=True)
 
 
+def more_kb(lang: str) -> Kb:
+    """Kunlik cheklov tugadi: ko'proq kerak bo'lsa, adminga yozadi (admin uni uzaytira oladi)."""
+    return Kb(inline_keyboard=[[Btn(text=t(lang, "menu_ask"), callback_data="ask")]])
+
+
 # ---------------------------------------------------------------- til va ruxsat
 
 async def leave(tell: Tell, uid: int, state: FSMContext) -> None:
@@ -190,6 +206,28 @@ async def leave(tell: Tell, uid: int, state: FSMContext) -> None:
     if await state.get_state() in (New.draft.state, Profile.draft.state):
         await tell.delete(uid, (await state.get_data()).get("msg"))
     await state.clear()
+
+
+SPOKEN = (None, New.draft.state, Talk.ask.state)        # shu holatlarda yozilgan matn jurnalga tushadi
+
+
+async def note(db: DB, state: FSMContext, event, click: bool, owner: bool) -> None:
+    """Jurnal: odam nimani bosdi va nima yozdi. Profil to'ldirilayotganda (hujjat raqami, JSHSHIR) va admin sayt parolini kiritayotganda
+    yozilgan matn jurnalga TUSHMAYDI; adminning o'z panelidagi bosishlari ham yozilmaydi."""
+    uid = event.from_user.id
+    if click:
+        data = event.data or ""
+        if data == "none" or data.startswith("adm:") or not event.message:
+            return
+        rows_ = getattr(event.message.reply_markup, "inline_keyboard", None) or []
+        label = next((b.text for row in rows_ for b in row if b.callback_data == data), "")
+        db.log(uid, "tap", label or data)
+        return
+    text = event.text or ""
+    if part := section(text):                              # menyu tugmasi yoki buyruq: qaysi bo'lim ochilgani
+        db.log(uid, "menu", part)
+    elif await state.get_state() in SPOKEN and not owner:
+        db.log(uid, "text", text or ("[rasm]" if event.photo else "[fayl]" if event.document else "[xabar]"))
 
 
 class Access(BaseMiddleware):
@@ -211,6 +249,7 @@ class Access(BaseMiddleware):
         if db.status(user.id) == "no":                     # admin bloklagan
             return await event.answer(t(lang, "kicked"), show_alert=True) if click else None
         db.touch(user.id, user.full_name, user.username or "")
+        await note(db, state, event, click, user.id == db.owner())
         if click and (event.data or "").startswith("lang:"):
             return await handler(event, data)
         if not db.lang(user.id) or db.status(user.id) not in ("owner", "ok"):
@@ -230,12 +269,15 @@ async def picked_lang(q: CallbackQuery, state: FSMContext, db: DB, tell: Tell):
     if lang not in LANGS:
         return await q.answer()
     new = db.status(uid) not in ("owner", "ok")
-    first = new or not db.lang(uid)
+    first, old = new or not db.lang(uid), db.lang(uid)
     db.set_lang(uid, q.from_user.full_name, lang)
     if new:
         db.set_user(uid, q.from_user.full_name, "ok")
         db.touch(uid, q.from_user.full_name, q.from_user.username or "")
+        db.log(uid, "join", lang)
         log.info("Yangi foydalanuvchi: %s (%s)", q.from_user.full_name, uid)
+    elif old != lang:
+        db.log(uid, "lang", lang)
     await q.answer()
     await q.message.edit_text(f"✅ {LANGS[lang]}")
     await tell.menu(uid, "hello" if first else "ready")
@@ -261,6 +303,15 @@ async def change_lang(m: Message, tell: Tell):
     await tell.ask_lang(m.from_user.id)
 
 
+# ---------------------------------------------------------------- avto-bron: hozircha yo'q, qo'shilish jarayonida
+
+@router.message(Command("auto", "avto", "pro"))
+@router.message(F.text.in_(AUTO))
+async def auto_soon(m: Message, state: FSMContext, lang: str, kb: ReplyKeyboardMarkup):
+    await state.clear()
+    await m.answer(t(lang, "auto_soon"), reply_markup=kb)
+
+
 # ---------------------------------------------------------------- chipta qidirish (bitta xabar ichida bosqichma-bosqich)
 
 BERTH_ICON = {"down": "⬇️ ", "up": "⬆️ ", "side_down": "↙️ ", "side_up": "↖️ "}
@@ -272,11 +323,10 @@ def sleeping(classes: list[str]) -> bool:
 
 
 def draft(**known) -> dict:
-    """Qidiruv qoralamasi. folk: [(profil, ismi)], who: bron kimlarga, book: qaysi transportda bron ishlaydi,
-    hand: qaysi birida odam o'zi band qiladi, max: kun cheklovi."""
+    """Qidiruv qoralamasi. max: bitta qidiruvda ko'pi bilan necha kun. Avtobusda avto-bron uchun: folk: [(profil, ismi)],
+    who: bron kimlarga, book: bron hisobi ulanganmi."""
     return {"step": "modes", "frm": "", "dests": [], "modes": [], "classes": [], "berths": [], "dates": [], "view": "regions", "found": [],
-            "month": f"{now():%Y-%m}", "range": None, "edit": 0, "msg": 0, "folk": [], "who": [], "book": [], "hand": [], "max": 31, "half": True,
-            **known}
+            "month": f"{now():%Y-%m}", "range": None, "edit": 0, "msg": 0, "max": 31, "folk": [], "who": [], "book": False, **known}
 
 
 def shared(d: dict, dest: str) -> list[str]:
@@ -285,11 +335,11 @@ def shared(d: dict, dest: str) -> list[str]:
 
 
 def steps(d: dict) -> list[str]:
-    """Transport -> qayerdan -> qayerga -> (poyezd bo'lsa) vagon va joy -> kunlar -> (Pro) kimga bron -> nechta joy."""
+    """Transport -> qayerdan -> qayerga -> (poyezd bo'lsa) vagon va joy -> kunlar -> (avtobus va profil bo'lsa) kimga bron -> nechta joy."""
     if d.get("edit"):
         return ["dates"]
     modes = {m for x in d["dests"] for m in shared(d, x)}
-    who = ["who"] if d["folk"] and modes & set(d["book"]) else []
+    who = ["who"] if d["folk"] and d["book"] and MODE in modes else []
     return ["modes", "frm", "dest", *(["classes"] if "train" in modes else []), "dates", *who, "need"]
 
 
@@ -385,7 +435,7 @@ def screen(d: dict, lang: str) -> tuple[str, Kb]:
     elif step == "classes":
         ask = t(lang, "q_cars")
         keys = rows([choice(c in d["classes"], texts.car(c, lang), f"n:c:{i}") for i, c in enumerate(CLASSES)], 2)
-        if d["half"] and sleeping(d["classes"]):
+        if sleeping(d["classes"]):
             keys.append([Btn(text=t(lang, "berth_row"), callback_data="none")])
             keys += rows([choice(b in d["berths"], BERTH_ICON[b] + texts.berth(b, lang), f"n:b:{b}") for b in BERTHS], 2)
         extra = [[Btn(text=t(lang, "next" if d["classes"] or d["berths"] else "any_cars"), callback_data="n:ok", style="success")]]
@@ -402,9 +452,9 @@ def screen(d: dict, lang: str) -> tuple[str, Kb]:
                   Btn(text=t(lang, "b_only_tell"), callback_data="n:ok")]]
     else:
         ask = t(lang, "q_need")
-        if d["folk"] and (closed := [m for m in d["modes"] if m not in (*d["book"], *d["hand"])]):      # profil bor, lekin admin hisob ulamagan
-            ask += t(lang, "no_desk", x=t(lang, "and").join(t(lang, m) for m in closed))
-        if d["folk"] and set(d["modes"]) & set(d["hand"]):
+        if MODE in d["modes"] and d["folk"] and not d["book"]:      # profil bor, lekin admin bron hisobini ulamagan
+            ask += t(lang, "no_desk")
+        if "train" in d["modes"]:
             ask += t(lang, "no_rail")
         keys = [[Btn(text=str(n), callback_data=f"n:n:{n}") for n in range(1, 5)]]
     if steps(d).index(step) and not foot:
@@ -438,12 +488,7 @@ async def new(m: Message, state: FSMContext, tell: Tell):
 
 async def begin(tell: Tell, uid: int, state: FSMContext, lang: str):
     db = tell.db
-    known = {"max": db.limits(uid)[1], "half": db.can(uid, "berths")}
-    if tell.booker and db.can(uid, "auto"):
-        folk = db.people(uid)
-        known |= {"folk": [(p.id, p.short) for p in folk], "book": [m for m in ("train", "bus") if tell.booker.desk(m)],
-                  "hand": [m for m in ("train", "bus") if m not in tell.booker.cfg.desks],
-                  "who": [p.id for p in folk if p.id == db.active(uid)]}
+    known = {"max": db.days_limit(uid), "folk": [(p.id, p.short) for p in db.people(uid)], "book": bool(tell.booker and tell.booker.desk())}
     await leave(tell, uid, state)
     await state.set_state(New.draft)
     await draw(tell.bot, uid, draft(**known), state, lang)
@@ -467,7 +512,7 @@ def pick_place(d: dict, pid: str, lang: str) -> str:
 
 
 def too_many_days(d: dict, lang: str) -> str:
-    return t(lang, "e_days" if d["max"] >= MAX_DAYS else "limit_days", n=d["max"])
+    return t(lang, "e_days", n=d["max"])
 
 
 def set_dates(d: dict, items: list[date], lang: str) -> str:
@@ -523,7 +568,7 @@ async def click(q: CallbackQuery, state: FSMContext, db: DB, lang: str):
         d["berths"] = d["berths"] if sleeping(d["classes"]) else []
     elif action == "b" and value in BERTHS:
         d["berths"] = [x for x in BERTHS if (x in d["berths"]) != (x == value)]
-    elif action == "w":
+    elif action == "w" and value.isdigit():
         d["who"] = [pid for pid, _ in d["folk"] if (pid in d["who"]) != (pid == int(value))]
     elif action == "g":
         d["month"] = value
@@ -554,7 +599,7 @@ async def click(q: CallbackQuery, state: FSMContext, db: DB, lang: str):
             await state.clear()
             return partial(save_dates, q, d, db, lang)
         forward(d)
-    elif action == "n" or (action == "book" and d["who"]):
+    elif (action == "n" and value in ("1", "2", "3", "4")) or (action == "book" and d["who"]):
         await state.clear()
         await q.answer()
         return partial(create, q.message, uid, d | {"who": [] if action == "n" else d["who"]}, int(value or 1), db, lang)
@@ -592,7 +637,7 @@ async def understand(m: Message, state: FSMContext, db: DB, lang: str, kb: Reply
             error = f"{t(lang, e.key, **e.values)}. {t(lang, 'date_hint')}"
     elif d["step"] == "need" and m.text.strip() in ("1", "2", "3", "4"):
         await state.clear()
-        return partial(create, m, m.from_user.id, d | {"who": []}, int(m.text), db, lang)
+        return partial(create, m, m.from_user.id, d | {"who": []}, int(m.text.strip()), db, lang)
     else:
         error = t(lang, "e_buttons")
     if error:
@@ -602,23 +647,28 @@ async def understand(m: Message, state: FSMContext, db: DB, lang: str, kb: Reply
 
 
 async def create(m: Message, uid: int, d: dict, need: int, db: DB, lang: str, watcher: Watcher):
-    """Har bir manzilga (avto-bronda har bir yo'lovchiga ham) alohida kuzatuv ochadi."""
-    mine, most = db.watches(uid), db.limits(uid)[0]
-    room, made, lines = most - len(mine), [], []
+    """Har bir manzilga (avtobusda avto-bron tanlangan bo'lsa, har bir yo'lovchiga ham) alohida kuzatuv ochadi. Har biri kunlik
+    cheklovdan bittadan oladi."""
+    mine, left, limit = db.watches(uid), db.left_today(uid), db.daily_limit(uid)
+    made, lines = [], []
     for dest in d["dests"]:
         modes = shared(d, dest)
         classes, berths = (d["classes"], d["berths"]) if "train" in modes else ([], [])
-        for pid in d["who"] or [0]:
+        for pid in (d["who"] if MODE in modes else []) or [0]:
             who = next((name for x, name in d["folk"] if x == pid), "")
             name = escape(f"{texts.place(d['frm'], lang)} → {texts.place(dest, lang)}" + (f" · {who}" if who else ""))
             if any((w.frm, w.dest, w.modes, w.dates, w.need, w.classes, w.berths, w.person)
                    == (d["frm"], dest, modes, d["dates"], need, classes, berths, pid) and not w.paused and not w.only for w in mine):
                 lines.append(t(lang, "twin", x=name))
-            elif len(made) >= room:
-                lines.append(t(lang, "full", x=name, n=most))
+            elif left is not None and len(made) >= left:
+                lines.append(t(lang, "full", x=name, n=limit))
             else:
                 made.append(db.add_watch(uid, d["frm"], dest, modes, d["dates"], need, classes, berths, pid))
+                db.count_opened(uid)
+                db.log(uid, "watch_add", f"{texts.title(made[-1])}; {texts.filters(made[-1])}" + (f"; avto-bron: {who}" if who else ""))
                 lines.append(f"✅ {escape(texts.title(made[-1], lang))}" + (f" · {escape(who)}" if who else ""))
+    if left is not None and (rest := left - len(made)) <= 2:          # cheklov yaqinlashganda aytib qo'yamiz
+        lines.append(t(lang, "left_day", n=max(rest, 0), k=limit))
     with watcher.first(*made):
         try:
             await m.bot.edit_message_text(f"<b>{t(lang, 'opened')}</b>\n" + "\n".join(lines), chat_id=uid, message_id=d["msg"])
@@ -635,6 +685,7 @@ async def save_dates(q: CallbackQuery, d: dict, db: DB, lang: str, watcher: Watc
     w.dates = d["dates"]
     db.save(w)
     db.forget(w.id)
+    db.log(w.user_id, "watch_days", texts.title(w))
     with watcher.first(w):
         await q.answer(t(lang, "saved"))
         await q.message.edit_text(t(lang, "new_days", x=escape(texts.title(w, lang))))
@@ -647,13 +698,15 @@ async def from_link(m: Message, state: FSMContext, db: DB, watcher: Watcher, lan
     kind, frm, dest, day, trip, api = LINK.search(m.text).groups()
     if day < now().date().isoformat():
         return await m.answer(t(lang, "e_past"))
-    most, uid = db.limits(m.from_user.id)[0], m.from_user.id
+    uid = m.from_user.id
     if date.fromisoformat(day) > now().date() + timedelta(days=HORIZON):
         return await m.answer(t(lang, "e_far", n=HORIZON))
-    if not db.can(uid, "tell") or len(db.watches(uid)) >= most:
-        text, markup = upsell(lang, t(lang, "limit_watches", n=most) if db.can(uid, "tell") and not db.pro(uid) else "")
-        return await m.answer(t(lang, "e_watches", n=most) if db.pro(uid) else text, reply_markup=None if db.pro(uid) else markup)
+    if db.left_today(uid) == 0:
+        db.log(uid, "watch_full", f"kunlik cheklov: {db.daily_limit(uid)}")
+        return await m.answer(t(lang, "limit_day", n=db.daily_limit(uid)), reply_markup=more_kb(lang))
     w = db.add_watch(m.from_user.id, places.by_bus(frm).id, places.by_bus(dest).id, ["bus"], [day])
+    db.count_opened(uid)
+    db.log(uid, "watch_add", f"{texts.title(w)}; havola")
     with watcher.first(w):
         await m.answer(f"<b>{t(lang, 'opened')}</b>\n✅ {escape(texts.title(w, lang))}", reply_markup=kb)
         await show_check(m, w, watcher, lang, only_key=f"{api or 0}-{trip}" if kind == "tickets" and trip else "")
@@ -671,7 +724,7 @@ def watch_kb(w: Watch, watcher: Watcher, lang: str) -> Kb:
 
 
 async def show_check(m: Message, w: Watch, watcher: Watcher, lang: str, only_key: str = "") -> None:
-    new_one, shown, who = w.id in watcher.checking, time.monotonic(), who_is(watcher.booker, w)
+    new_one, shown, who = w.id in watcher.checking, time.monotonic(), who_is(watcher.db, w)
     head = texts.head(w, lang, who)
     wait = await m.answer(f"{head}\n\n{texts.searching({x: (0, 1) for x in w.modes}, lang)}")
 
@@ -696,14 +749,12 @@ async def show_check(m: Message, w: Watch, watcher: Watcher, lang: str, only_key
     foot = ""
     if new_one:
         foot = "\n\n" + (t(lang, "tell_auto", x=escape(who)) if who else t(lang, "tell"))
-        if who and any(by_hand(watcher.booker, w.user_id, m) for m in w.modes):
-            foot += t(lang, "tell_hand")
         if (slow := watcher.pace(w)) >= 75:
             foot += t(lang, "tell_slow", x=texts.pace(slow, lang))
-        if who and any(free_for(w, st) >= w.need for st in found):
+        if who and any(st.trip.mode == MODE and free_for(w, st) >= w.need for st in found):
             foot += t(lang, "tell_now")
-        foot += ready_note(w, watcher, lang)
-    await wait.edit_text(f"{texts.head(w, lang, who)}\n\n{texts.report(w, found, problems, lang)}{foot}",
+        foot += ready_note(w, watcher.db, lang)
+    await wait.edit_text(f"{head}\n\n{texts.report(w, found, problems, lang)}{foot}",
                          reply_markup=watch_kb(w, watcher, lang))
 
 
@@ -715,6 +766,7 @@ async def check_now(m: Message, uid: int, items: list[Watch], watcher: Watcher, 
         await m.answer(t(lang, "check_busy"))
         return
     CHECKING.add(uid)
+    watcher.db.log(uid, "check", texts.title(items[0]) if len(items) == 1 else f"{len(items)} ta qidiruv")
     try:
         for w in items:
             await show_check(m, w, watcher, lang)
@@ -724,13 +776,13 @@ async def check_now(m: Message, uid: int, items: list[Watch], watcher: Watcher, 
 
 @router.message(Command("list", "kuzatuvlar"))
 @router.message(F.text.in_(LIST))
-async def list_watches(m: Message, state: FSMContext, db: DB, booker: Booker, lang: str, kb: ReplyKeyboardMarkup):
+async def list_watches(m: Message, state: FSMContext, db: DB, lang: str, kb: ReplyKeyboardMarkup):
     await state.clear()
     items = db.watches(m.from_user.id)
     if not items:
         return await m.answer(t(lang, "empty"), reply_markup=kb)
     await m.answer(f"<b>{t(lang, 'mine')}</b>", reply_markup=Kb(inline_keyboard=[
-        [Btn(text=("⏸ " if w.paused else "") + texts.title(w, lang) + (f" · {who}" if (who := who_is(booker, w)) else ""),
+        [Btn(text=("⏸ " if w.paused else "") + texts.title(w, lang) + (f" · {who}" if (who := who_is(db, w)) else ""),
              callback_data=f"w:open:{w.id}")] for w in items]))
 
 
@@ -754,7 +806,7 @@ async def watch_action(q: CallbackQuery, state: FSMContext, db: DB, watcher: Wat
         await q.answer()
         mark = t(lang, "is_paused" if w.paused else "is_active")
         body = "" if w.paused else texts.report(w, watcher.known(w), {}, lang, final=False)
-        await q.message.answer(f"{texts.head(w, lang, who_is(watcher.booker, w))}\n\n{mark}\n\n{body}", reply_markup=watch_kb(w, watcher, lang))
+        await q.message.answer(f"{texts.head(w, lang, who_is(db, w))}\n\n{mark}\n\n{body}", reply_markup=watch_kb(w, watcher, lang))
     elif action == "check":
         await q.answer()
         await check_now(q.message, w.user_id, [w], watcher, lang)
@@ -762,6 +814,7 @@ async def watch_action(q: CallbackQuery, state: FSMContext, db: DB, watcher: Wat
         w.paused = not w.paused
         db.save(w)
         db.forget(w.id)
+        db.log(w.user_id, "watch_pause" if w.paused else "watch_resume", texts.title(w))
         if w.paused:
             await q.answer(t(lang, "paused"))
             return await q.message.edit_reply_markup(reply_markup=watch_kb(w, watcher, lang))
@@ -773,7 +826,7 @@ async def watch_action(q: CallbackQuery, state: FSMContext, db: DB, watcher: Wat
         await q.answer()
         await state.set_state(New.draft)
         await draw(q.bot, q.from_user.id, draft(step="dates", frm=w.frm, dests=[w.dest], modes=w.modes, dates=w.dates,
-                                                month=w.dates[0][:7], edit=w.id, max=db.limits(w.user_id)[1]), state, lang)
+                                                month=w.dates[0][:7], edit=w.id, max=db.days_limit(w.user_id)), state, lang)
     elif action == "del":
         await q.answer()
         await q.message.edit_reply_markup(reply_markup=Kb(inline_keyboard=[[
@@ -781,6 +834,7 @@ async def watch_action(q: CallbackQuery, state: FSMContext, db: DB, watcher: Wat
             Btn(text=t(lang, "b_keep"), callback_data=f"w:back:{w.id}")]]))
     elif action == "delyes":
         db.delete(w.id)
+        db.log(w.user_id, "watch_del", texts.title(w))
         await q.answer()
         await q.message.edit_text(t(lang, "deleted", x=escape(texts.title(w, lang))))
     elif action == "back":
@@ -815,10 +869,10 @@ def filter_kb(w: Watch, watcher: Watcher, lang: str) -> Kb:
     if classes:
         keys.append([radio(not w.classes, "f_cars", "cls")])
         keys += rows([choice(x in w.classes, texts.car(x, lang), f"w:cls:{w.id}:{tag(x)}") for x in classes], 2)
-        if watcher.db.can(w.user_id, "berths") and sleeping(w.classes):
+        if sleeping(w.classes):
             keys.append([radio(not w.berths, "f_berths", "ber")])
             keys += rows([choice(x in w.berths, BERTH_ICON[x] + texts.berth(x, lang), f"w:ber:{w.id}:{x}") for x in BERTHS], 2)
-    keys += [] if w.person else rows([choice(w.need == n, t(lang, "f_need", n=n), f"w:need:{w.id}:{n}") for n in range(1, 5)], 2)
+    keys += [] if who_is(watcher.db, w) else rows([choice(w.need == n, t(lang, "f_need", n=n), f"w:need:{w.id}:{n}") for n in range(1, 5)], 2)
     keys.append([Btn(text=t(lang, "f_done"), callback_data=f"w:open:{w.id}")])
     return Kb(inline_keyboard=keys)
 
@@ -847,6 +901,7 @@ async def change_filter(q: CallbackQuery, w: Watch, action: str, value: str, db:
         if not sleeping(w.classes):
             w.berths = []
     db.save(w)
+    db.log(w.user_id, "watch_filter", f"{texts.title(w)}; {texts.filters(w)}")
     await watcher.settle(w)
     await q.answer(t(lang, "saved"))
     await q.message.edit_reply_markup(reply_markup=filter_kb(w, watcher, lang))
@@ -860,6 +915,7 @@ async def ack(q: CallbackQuery, db: DB, lang: str):
     w = db.watch(int(wid))
     if w and w.user_id == q.from_user.id:
         db.ack(w.id, mode, key, day)
+        db.log(w.user_id, "seen", f"{texts.route(w)} · {texts.day(day)}")
     await q.answer(t(lang, "seen_ok"))
 
 
@@ -871,10 +927,11 @@ async def done(q: CallbackQuery, db: DB, lang: str):
     w.paused = True
     db.save(w)
     db.forget(w.id)
+    db.log(w.user_id, "got", texts.title(w))
     await q.answer(t(lang, "got_ok"))
     await q.message.edit_reply_markup(reply_markup=None)
     await q.message.answer(t(lang, "got", x=escape(texts.title(w, lang))), reply_markup=Kb(inline_keyboard=[[
-        Btn(text=t(lang, "b_again"), callback_data=f"w:pause:{w.id}"),
+        Btn(text=t(lang, "b_go_on"), callback_data=f"w:pause:{w.id}"),
         Btn(text=t(lang, "b_delete"), callback_data=f"w:delyes:{w.id}")]]))
 
 
@@ -1000,7 +1057,7 @@ async def main() -> None:
     dp = Dispatcher(db=db, cfg=cfg, watcher=watcher, tell=tell, booker=booker)
     dp.message.outer_middleware(Access())
     dp.callback_query.outer_middleware(Access())
-    dp.include_routers(support.router, pay.router, shop.router, pro.router, admin.router, router)     # oxirgisi: tushunilmagan xabarlar ham
+    dp.include_routers(support.router, pay.router, profiles.router, admin.router, router)     # oxirgisi: tushunilmagan xabarlar ham
     for code in LANGS:
         await bot.set_my_commands(commands(code), language_code=None if code == "uz" else code)
     print(f"\n✅ @{me.username} ishga tushdi. Bu oynani yopmang.\n")

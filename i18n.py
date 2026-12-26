@@ -1,11 +1,13 @@
 """Barcha matnlar uch tilda: o'zbek, rus, ingliz. Yangi matn qo'shsangiz, uchalasini ham yozing.
 
-Pro va bron matnlari i18n_pro.py da, tarif, to'lov va admin paneli i18n_admin.py da, yo'riqnoma i18n_guide.py da.
+Yo'lovchi profillari i18n_people.py da, avtobus avto-broni i18n_book.py da, admin paneli va jurnal i18n_admin.py da,
+yo'riqnoma i18n_guide.py da.
 """
 from __future__ import annotations
 
 from i18n_admin import ADMIN_T
-from i18n_pro import PRO
+from i18n_book import BOOK
+from i18n_people import PEOPLE
 
 LANGS = {"uz": "🇺🇿 O'zbekcha", "ru": "🇷🇺 Русский", "en": "🇬🇧 English"}
 ORDER = list(LANGS)
@@ -33,15 +35,19 @@ T: dict[str, tuple[str, str, str]] = {
     "ready": ("Tayyor! Chipta qidirish uchun pastdagi menyudan «🎫 Chipta qidirish» ni bosing 👇",
               "Готово! Чтобы найти билет, нажмите «🎫 Найти билет» в меню внизу 👇",
               "All set! To look for a ticket, tap “🎫 Find a ticket” in the menu below 👇"),
-    "news": ("✨ <b>Bot yangilandi</b>\n\n⚡️ Avtobusda avto-bron: joy chiqqan zahoti bot uni o'zi band qiladi (Pro)\n📋 Poyezdda nusxalanadigan tayyor "
-             "yo'lovchi ma'lumoti (Pro)\n🛏 Poyezdda pastki yoki yuqori joyni tanlash\n🎓 Talabalarga 50% chegirma bo'limi\n✍️ Administratorga savol "
-             "yozish\n\nQidiruvlaringiz joyida, davom etyapti. Pastdagi menyu yangilandi 👇",
-             "✨ <b>Бот обновился</b>\n\n⚡️ Автобронь в автобусе: бот сам бронирует место, как только оно появится (Pro)\n📋 Готовые данные пассажира для "
-             "поезда, копируются нажатием (Pro)\n🛏 Выбор нижней или верхней полки в поезде\n🎓 Раздел о студенческой скидке 50%\n✍️ Вопрос "
-             "администратору\n\nВаши поиски на месте и продолжаются. Меню внизу обновилось 👇",
-             "✨ <b>The bot has been updated</b>\n\n⚡️ Auto-booking on buses: the bot reserves the seat the moment it appears (Pro)\n📋 Passenger details "
-             "for trains, ready to copy with a tap (Pro)\n🛏 Choosing a lower or upper berth on trains\n🎓 A section on the 50% student discount\n✍️ "
-             "Questions to the administrator\n\nYour searches are in place and still running. The menu below is new 👇"),
+    "news": (
+        "✨ <b>Bot yangilandi</b>\n\n🆓 Bot hammaga bepul: tarif va to'lov yo'q\n⚡️ Avtobusda avto-bron ishlaydi: joy chiqqan zahoti bot "
+        "uni o'zi band qiladi\n🚆 Poyezdda avto-bron qo'shilish jarayonida: hozircha joyni saytda o'zingiz olasiz\n📋 Signal ostida "
+        "«Yo'lovchi ma'lumoti»: saytga yozib o'tirmaysiz, bosib nusxalaysiz\n🎚 Qidiruvlar soni kunlik cheklangan, hisob har kuni noldan "
+        "boshlanadi\n\nQidiruvlaringiz joyida, davom etyapti. Pastdagi menyu yangilandi 👇",
+        "✨ <b>Бот обновился</b>\n\n🆓 Бот бесплатный для всех: тарифов и оплаты нет\n⚡️ Автобронь для автобусов работает: бот сам "
+        "бронирует место, как только оно появится\n🚆 Автобронь для поездов в разработке: пока место вы берёте на сайте сами\n📋 Под "
+        "сигналом есть «Данные пассажира»: не нужно набирать на сайте, копируются нажатием\n🎚 Число поисков в день ограничено, счёт "
+        "обнуляется каждый день\n\nВаши поиски на месте и продолжаются. Меню внизу обновилось 👇",
+        "✨ <b>The bot has been updated</b>\n\n🆓 The bot is free for everyone: no plans or payments\n⚡️ Bus auto-booking works: the bot "
+        "reserves the seat the moment it appears\n🚆 Train auto-booking is in progress: for now you take the seat on the site "
+        "yourself\n📋 “Passenger details” under each alert: no typing on the site, copy with a tap\n🎚 The number of searches a day is "
+        "limited; the count resets daily\n\nYour searches are in place and still running. The menu below is new 👇"),
     "stale": ("Bu tugma eskirgan. Pastdagi menyudan qayta boshlang.", "Эта кнопка устарела. Начните заново из меню внизу.",
               "This button is out of date. Start again from the menu below."),
     # --- kirish
@@ -49,7 +55,6 @@ T: dict[str, tuple[str, str, str]] = {
                   "Бот ещё не настроен. Владелец должен войти по ссылке из окна на компьютере.",
                   "The bot is not set up yet. Its owner has to open the link shown in the window on the computer."),
     # --- admin
-    "b_deny": ("❌ Rad etish", "❌ Отклонить", "❌ Decline"),
     "adm_only": ("Bu bo'lim faqat admin uchun", "Этот раздел только для администратора", "This section is for the admin only"),
     "b_users": ("👥 Foydalanuvchilar", "👥 Пользователи", "👥 Users"),
     "users_none": ("👥 Hozircha sizdan boshqa hech kim yo'q.", "👥 Пока, кроме вас, никого нет.", "👥 Nobody but you so far."),
@@ -136,8 +141,10 @@ T: dict[str, tuple[str, str, str]] = {
                   "For example: <code>28.12</code>, <code>28.12-05.01</code> or <code>28 December - 5 January</code>."),
     # --- kuzatuvlar
     "opened": ("Kuzatuv boshlandi", "Поиск запущен", "Search started"),
-    "full": ("⚠️ {x}: kuzatuvlar soni {n} taga yetdi, qo'shilmadi", "⚠️ {x}: уже {n} поисков, не добавлено",
-             "⚠️ {x}: you already have {n} searches, not added"),
+    "full": (
+        "⚠️ {x}: bugungi {n} ta qidiruv tugadi, qo'shilmadi",
+        "⚠️ {x}: дневной лимит ({n}) исчерпан, не добавлено",
+        "⚠️ {x}: today's {n} searches are used up, not added"),
     "twin": ("ℹ️ {x}: xuddi shunday kuzatuvingiz bor, takror ochilmadi", "ℹ️ {x}: такой поиск уже есть, второй не создан",
              "ℹ️ {x}: you already have the same search, not added again"),
     "new_days": ("✅ Kunlar o'zgardi: {x}", "✅ Даты изменены: {x}", "✅ Dates changed: {x}"),
@@ -223,9 +230,15 @@ T: dict[str, tuple[str, str, str]] = {
     "a_nums": (" (o'rin: {x})", " (места: {x})", " (seats: {x})"),
     "a_unsure": (" — ro'yxat bo'yicha, xaritada tekshirilmagan", " — по списку, на схеме не проверено",
                  " — from the list, not checked on the seat map"),
-    "a_login": ("🔐 Saytga Google yoki Telegram tugmasi bilan parolsiz kiring: keyin shu poyezdning vagonlari ochiladi.",
-                "🔐 Войдите на сайт кнопкой Google или Telegram, пароль не нужен: потом откроются вагоны этого поезда.",
-                "🔐 Sign in to the site with the Google or Telegram button, no password needed: the cars of this train open next."),
+    "a_how_train": ("🔐 «Joyni tanlash» ni bosing va saytga o'z hisobingiz bilan kiring (Google yoki Telegram tugmasi bilan parolsiz). "
+                    "Yo'lovchini «📋 Yo'lovchi ma'lumoti» dan nusxalaysiz.",
+                    "🔐 Нажмите «Выбрать место» и войдите на сайт под своим аккаунтом (кнопкой Google или Telegram, без пароля). "
+                    "Данные пассажира копируются из «📋 Данные пассажира».",
+                    "🔐 Tap “Choose the seat” and sign in to the site with your own account (Google or Telegram button, no password). "
+                    "Copy the passenger from “📋 Passenger details”."),
+    "a_how_bus": ("🔐 «Joyni tanlash» ni bosing va saytga o'z emailingiz bilan kiring. Yo'lovchini «📋 Yo'lovchi ma'lumoti» dan nusxalaysiz.",
+                  "🔐 Нажмите «Выбрать место» и войдите на сайт со своим email. Данные пассажира копируются из «📋 Данные пассажира».",
+                  "🔐 Tap “Choose the seat” and sign in to the site with your own email. Copy the passenger from “📋 Passenger details”."),
     "a_seen": ("🕐 {x} da tekshirildi", "🕐 Проверено в {x}", "🕐 Checked at {x}"),
     "sum": ("so'm", "сум", "UZS"),
     "b_seat": ("🎫 Joyni tanlash", "🎫 Выбрать место", "🎫 Choose the seat"),
@@ -236,7 +249,6 @@ T: dict[str, tuple[str, str, str]] = {
                 "OK, I won't remind you about this seat again"),
     "got_ok": ("Tabriklayman! 🎉", "Поздравляю! 🎉", "Congratulations! 🎉"),
     "got": ("🎉 Oq yo'l! Kuzatuv to'xtatildi: {x}", "🎉 Счастливого пути! Поиск остановлен: {x}", "🎉 Have a good trip! Search stopped: {x}"),
-    "b_again": ("▶️ Yana kuzatish", "▶️ Следить дальше", "▶️ Watch again"),
     "gone": ("⌛️ <b>Bu joyni boshqa odam oldi</b>\n{x}\n🕐 {a} da chiqdi, {b} da ketdi ({n} daqiqa turdi)\n\nQidiruv davom etyapti: yangi "
              "joy chiqsa, yana yozaman.",
              "⌛️ <b>Это место уже заняли</b>\n{x}\n🕐 Появилось в {a}, ушло в {b} (было {n} мин.)\n\nПоиск продолжается: появится новое "
@@ -258,11 +270,11 @@ T: dict[str, tuple[str, str, str]] = {
     "st_hot": ("Kimdir to'lov qilayotgan avtobus reysi har {n} soniyada tekshiriladi",
                "Автобусный рейс, где кто-то оплачивает место, проверяется каждые {n} секунд",
                "A bus trip where someone is paying for a seat is checked every {n} seconds"),
-    "backup": ("💾 Baza nusxasi: foydalanuvchilar, qidiruvlar, to'lovlar va shifrlangan profillar. Server qayta yonganda bot shundan "
-               "tiklanadi.\n\nBu xabarni o'chirmang, qadalganicha qolsin. Hech kimga yubormang.\nOxirgi o'zgarish: {when}",
-               "💾 Копия базы: пользователи, поиски, платежи и зашифрованные профили. После перезапуска сервера бот восстановится из неё.\n\n"
+    "backup": ("💾 Baza nusxasi: foydalanuvchilar, qidiruvlar, jurnal va shifrlangan profillar. Server qayta yonganda bot shundan tiklanadi.\n\n"
+               "Bu xabarni o'chirmang, qadalganicha qolsin. Hech kimga yubormang.\nOxirgi o'zgarish: {when}",
+               "💾 Копия базы: пользователи, поиски, журнал и зашифрованные профили. После перезапуска сервера бот восстановится из неё.\n\n"
                "Не удаляйте и не открепляйте это сообщение. Никому его не пересылайте.\nПоследнее изменение: {when}",
-               "💾 Database copy: users, searches, payments and encrypted profiles. The bot restores itself from it after a server "
+               "💾 Database copy: users, searches, the activity log and encrypted profiles. The bot restores itself from it after a server "
                "restart.\n\nDon't delete or unpin this message, and don't forward it to anyone.\nLast change: {when}"),
     "expired": ("⌛️ Kuzatuv tugadi, sana o'tdi: {x}", "⌛️ Поиск завершён, дата прошла: {x}", "⌛️ Search finished, the date has passed: {x}"),
     "down": ("⚠️ {site} hozir tekshirilmayapti: {x}.\nKeyingi urinish soat {t} da. Tiklansa, xabar beraman. Shu orada saytni "
@@ -287,9 +299,21 @@ T: dict[str, tuple[str, str, str]] = {
     "x_page": ("sahifa ochilmadi", "страница не открылась", "the page did not open"),
     "x_site": ("sayt xabari: {x}", "сообщение сайта: {x}", "the site says: {x}"),
     "x_pause": ("tanaffus", "пауза", "paused"),
+    "limit_day": (
+        "⛔️ Bugun {n} ta qidiruv ochdingiz: kunlik cheklov shu. Ertaga hisob noldan boshlanadi.\nKo'proq kerak bo'lsa, adminga yozing: "
+        "u cheklovni uzaytira oladi.",
+        "⛔️ Сегодня вы открыли {n} поисков: это дневной лимит. Завтра счёт начнётся заново.\nНужно больше? Напишите админу: он может "
+        "увеличить лимит.",
+        "⛔️ You've opened {n} searches today: that's the daily limit. The count starts over tomorrow.\nNeed more? Write to the admin: "
+        "they can raise the limit."),
+    "left_day": (
+        "ℹ️ Bugun yana {n} ta qidiruv ochishingiz mumkin (kuniga {k} ta).",
+        "ℹ️ Сегодня можно открыть ещё поисков: {n} (в день {k}).",
+        "ℹ️ You can open {n} more searches today ({k} a day)."),
 }
-T.update(PRO)
-T.update(ADMIN_T)
+for extra in (PEOPLE, BOOK, ADMIN_T):
+    assert not set(T) & set(extra), f"bir xil kalit ikki joyda: {set(T) & set(extra)}"       # biri ikkinchisini jimgina almashtirib qo'ymasin
+    T.update(extra)
 
 MONTHS = {
     "uz": ["yanvar", "fevral", "mart", "aprel", "may", "iyun", "iyul", "avgust", "sentabr", "oktabr", "noyabr", "dekabr"],

@@ -1,9 +1,7 @@
-"""👑 Admin bo'limi: foydalanuvchilar, to'lovlar, narxlar, bepul va pullik xizmatlar, statistika, baza."""
+"""👑 Admin bo'limi: foydalanuvchilar, jurnal (kim nima qilgani), statistika, kunlik cheklov, avtobus bron hisobi, baza, bot holati."""
 from __future__ import annotations
 
 import logging
-import re
-import time
 from collections import Counter
 from datetime import datetime, timedelta
 
@@ -18,14 +16,11 @@ import backup
 import texts
 from booking import BookError, Booker
 from config import TZ, Config, now
-from i18n import t
-from people import FieldError, phone
-from settings import SERVICES
-from shop import card_text, grant, grant_keys, mention, period, plan
+from i18n import LANGS, T, t
 from sites import memory
-from storage import DB
+from storage import DB, GROUPS, KEEP_DAYS
 from support import show_questions, start_reply
-from texts import escape
+from texts import escape, mention
 from ui import ADMIN, MENU_TEXTS, STATUS, redraw
 from watcher import Watcher
 
@@ -33,15 +28,15 @@ log = logging.getLogger("admin")
 router = Router()
 
 PAGE = 20               # ro'yxatning bitta sahifasida nechta odam
+LOG_PAGE = 15           # jurnalning bitta sahifasida nechta yozuv
+FOUND = 30              # qidiruvda ko'pi bilan shuncha odam chiqadi
 
 
 class Edit(StatesGroup):
-    price = State()
-    card = State()
-    holder = State()
+    restore = State()
+    find = State()
     login = State()
     password = State()
-    restore = State()
 
 
 def midnight(days_ago: int = 0) -> float:
@@ -50,8 +45,9 @@ def midnight(days_ago: int = 0) -> float:
     return day.replace(tzinfo=TZ).timestamp()
 
 
-def month_start() -> float:
-    return now().replace(day=1, hour=0, minute=0, second=0, microsecond=0, tzinfo=TZ).timestamp()
+def day_ago(days: int = 0) -> str:
+    """Kunlik sanoq uchun: bugun yoki necha kun oldingi sana."""
+    return (now().date() - timedelta(days=days)).isoformat()
 
 
 def moment(ts: float, lang: str) -> str:
@@ -61,41 +57,31 @@ def moment(ts: float, lang: str) -> str:
     return f"{texts.day(d.date(), lang=lang)}, {d:%H:%M}"
 
 
-def sums(n: int, lang: str) -> str:
-    return texts.money(n, lang) or f"0 {t(lang, 'sum')}"
-
-
-PRO_NOW = "(status='owner' OR pro_until<0 OR pro_until>?)"
-
-
 # ---------------------------------------------------------------- bosh oyna
 
-def panel(db: DB, cfg: Config, lang: str) -> tuple[str, Kb]:
-    waiting, questions = len(db.payments("wait")), len(db.questions())
-    text = t(lang, "adm", n=db.count(), new=db.count("created>=?", midnight()), pro=db.count(PRO_NOW, time.time()),
-             w=len(db.watches(active=True)), sum=sums(db.income(month_start()), lang))
-    if not db.conf["card"]:
-        text += t(lang, "adm_card")
-    if missing := [t(lang, m) for m in cfg.desks if not (db.account(m) or cfg.logins.get(m))]:
-        text += t(lang, "adm_desk", x=", ".join(missing))
+def panel(db: DB, lang: str) -> tuple[str, Kb]:
+    today = db.tally(day_ago())
+    text = t(lang, "adm", n=db.count(), new=db.count("created>=?", midnight()), act=db.count("last>=?", midnight()),
+             w=len(db.watches(active=True)), sig=today.get("signal", 0), b=today.get("booked", 0))
+    if not db.account("bus"):
+        text += t(lang, "adm_desk")
     key = lambda name, action, **v: Btn(text=t(lang, name, **v), callback_data=f"adm:{action}")
-    todo = [[Btn(text=t(lang, name, n=n), callback_data=f"adm:{act}", style="success")]
-            for name, act, n in (("b_payments", "pays", waiting), ("b_questions", "asks", questions)) if n]
+    todo = [[Btn(text=t(lang, "b_questions", n=n), callback_data="adm:asks", style="success")]] if (n := len(db.questions())) else []
     return text, Kb(inline_keyboard=[
         *todo,
         [key("b_users", "users:0"), key("b_stats", "stats")],
-        [key("b_prices", "prices"), key("b_services", "services")],
+        [key("b_log", "log:all:0"), key("b_limits", "limits")],
         [key("b_desk", "desk"), key("b_base", "base")],
         [key("cmd_status", "status")]])
 
 
 @router.message(Command("admin"))
 @router.message(F.text.in_(ADMIN))
-async def show_panel(m: Message, state: FSMContext, db: DB, cfg: Config, lang: str):
+async def show_panel(m: Message, state: FSMContext, db: DB, lang: str):
     if m.from_user.id != db.owner():
         return await m.answer(t(lang, "adm_only"))
     await state.clear()
-    text, kb = panel(db, cfg, lang)
+    text, kb = panel(db, lang)
     await m.answer(text, reply_markup=kb)
 
 
@@ -108,10 +94,7 @@ async def action(q: CallbackQuery, state: FSMContext, db: DB, tell, watcher: Wat
     show = lambda view: redraw(q.message, *view)
     if name == "panel":
         await state.clear()
-        await show(panel(db, cfg, lang))
-    elif name == "pays":
-        for p in db.payments("wait")[:10]:
-            await tell.receipt(p["id"])
+        await show(panel(db, lang))
     elif name == "asks":
         await show_questions(db, tell, lang)
     elif name == "stats":
@@ -119,53 +102,55 @@ async def action(q: CallbackQuery, state: FSMContext, db: DB, tell, watcher: Wat
     elif name == "status":
         await show((status_text(db, watcher, cfg, lang), back(lang)))
     elif name == "users":
+        await state.clear()
         await show(users_view(db, int(rest[0]), lang))
-    elif name in ("user", "block", "free", "pro", "write") and db.user(uid := int(rest[0])):
+    elif name == "find":
+        await state.set_state(Edit.find)
+        await q.message.answer(t(lang, "find_ask"))
+    elif name in ("user", "block", "free", "write", "ulimit", "ureset") and db.user(uid := int(rest[0])):
         if name == "write":
             return await start_reply(q.message, uid, state, db, lang)
-        if name == "pro":
-            await grant(db, tell, uid, rest[1])
-        elif name in ("block", "free") and uid != db.owner():
+        if name == "ulimit" and uid != db.owner():                # shu odamning kunlik cheklovi: hamma qatori → 10 → 20 → 50 → cheksiz
+            value = db.step_limit(uid)
+            db.log(uid, "limit", "hamma qatori" if value < 0 else "cheksiz" if value == 0 else f"kuniga {value} ta")
+        elif name == "ureset":                                    # bugungi hisob nolga: odam bugun yana ocha oladi
+            db.reset_opened(uid)
+            db.log(uid, "limit", "bugungi hisob nolga tushirildi")
+        if name in ("block", "free") and uid != db.owner():
             db.set_status(uid, "no" if name == "block" else "ok")
+            db.log(uid, "block" if name == "block" else "unblock")
             await tell.plain(uid, "kicked") if name == "block" else await tell.menu(uid, "ready")
-        if name == "user" and not (q.message.text or "").startswith("👥"):      # savol ostidagi 👤: xabarning o'zi tursin
+        if name == "user" and not (q.message.text or "").startswith(("👥", "📜")):      # savol ostidagi 👤: xabarning o'zi tursin
             text, kb = user_view(db, uid, lang)
             return await q.message.answer(text, reply_markup=kb)
         await show(user_view(db, uid, lang))
-    elif name == "prices":
-        await state.clear()
-        await show(prices_view(db, lang))
-    elif name == "price":
-        await state.set_state(Edit.price)
-        await state.set_data({"days": int(rest[0])})
-        await q.message.answer(t(lang, "price_ask", d=period(int(rest[0]), lang)))
-    elif name == "card":
-        await state.set_state(Edit.card)
-        await q.message.answer(t(lang, "card_ask"))
-    elif name == "services":
-        await show(services_view(db, lang))
-    elif name == "sv" and rest[0] in SERVICES:
-        db.conf.switch(rest[0])
-        await show(services_view(db, lang))
-    elif name == "step" and rest[0] in ("watches", "days"):
+    elif name == "log" and rest[0] in GROUPS:
+        await show(log_view(db, lang, rest[0], int(rest[1])))
+    elif name == "ulog" and rest[1] in GROUPS and db.user(uid := int(rest[0])):
+        await show(log_view(db, lang, rest[1], int(rest[2]), uid))
+    elif name == "logx":
+        await q.message.answer_document(BufferedInputFile(backup.journal(db), f"chipta_bot_jurnal_{now():%Y-%m-%d}.xlsx"),
+                                        caption=t(lang, "log_excel", when=f"{now():%d.%m.%Y %H:%M}", n=KEEP_DAYS))
+    elif name == "limits":
+        await show(limits_view(db, watcher, lang))
+    elif name == "step" and rest[0] in ("daily", "days"):
         db.conf.step(rest[0])
-        await show(services_view(db, lang))
+        await show(limits_view(db, watcher, lang))
     elif name == "advise":
         db.conf.advise()
-        await show(services_view(db, lang))
+        await show(limits_view(db, watcher, lang))
     elif name == "desk":
         await state.clear()
-        await show(desk_view(db, cfg, lang))
-    elif name == "acc" and rest[0] in cfg.desks:
+        await show(desk_view(db, lang))
+    elif name == "acc":
         await state.set_state(Edit.login)
-        await state.set_data({"mode": rest[0]})
-        forgot = f"{cfg.rail_url}/{lang}/auth/forgot" if rest[0] == "train" else f"{cfg.avto_url}/forgot-password"
-        await q.message.answer(t(lang, f"acc_login_{rest[0]}", hint=t(lang, "acc_hint", u=forgot)))
-    elif name == "accoff" and rest[0] in ("train", "bus"):
+        await q.message.answer(t(lang, "acc_login", hint=t(lang, "acc_hint", u=f"{cfg.avto_url}/forgot-password")))
+    elif name == "accoff":
         await q.message.edit_reply_markup(reply_markup=Kb(inline_keyboard=[[
-            Btn(text=t(lang, "b_sure"), callback_data=f"adm:accno:{rest[0]}", style="danger"), Btn(text=t(lang, "b_keep"), callback_data="adm:desk")]]))
-    elif name == "accno" and rest[0] in ("train", "bus"):
-        await booker.disconnect(rest[0])
+            Btn(text=t(lang, "b_sure"), callback_data="adm:accno", style="danger"), Btn(text=t(lang, "b_keep"), callback_data="adm:desk")]]))
+    elif name == "accno":
+        await booker.disconnect()
+        db.log(q.from_user.id, "desk", "hisob uzildi")
         await show((t(lang, "acc_removed"), back(lang, "desk")))
     elif name == "base":
         await state.clear()
@@ -188,148 +173,176 @@ def back(lang: str, to: str = "panel") -> Kb:
 
 # ---------------------------------------------------------------- foydalanuvchilar
 
+def user_keys(db: DB, people: list) -> list[list[Btn]]:
+    today = midnight()
+    mark = lambda u: "🚫" if u["status"] == "no" else "🟢" if (u["last"] or 0) >= today else "👤"      # 🟢 bugun botga kirgan
+    return [[Btn(text=f"{mark(u)} {u['name'] or u['id']}", callback_data=f"adm:user:{u['id']}")] for u in people]
+
+
 def users_view(db: DB, page: int, lang: str) -> tuple[str, Kb]:
     everyone = db.users("ok", "no")
     page = max(0, min(page, (len(everyone) - 1) // PAGE)) if everyone else 0
-    mark = lambda u: "🚫" if u["status"] == "no" else "⭐️" if db.pro(u["id"]) else "👤"
-    keys = [[Btn(text=f"{mark(u)} {u['name'] or u['id']}", callback_data=f"adm:user:{u['id']}")]
-            for u in everyone[page * PAGE:(page + 1) * PAGE]]
     nav = ([Btn(text="◀️", callback_data=f"adm:users:{page - 1}")] if page else []) + (
         [Btn(text="▶️", callback_data=f"adm:users:{page + 1}")] if (page + 1) * PAGE < len(everyone) else [])
+    find = [[Btn(text=t(lang, "b_find"), callback_data="adm:find")]] if len(everyone) > 5 else []
     return (t(lang, "users", n=len(everyone)) if everyone else t(lang, "users_none"),
-            Kb(inline_keyboard=[*keys, *([nav] if nav else []), *back(lang).inline_keyboard]))
+            Kb(inline_keyboard=[*user_keys(db, everyone[page * PAGE:(page + 1) * PAGE]), *([nav] if nav else []), *find,
+                                *back(lang).inline_keyboard]))
+
+
+@router.message(Edit.find, F.text, ~F.text.in_(MENU_TEXTS), ~F.text.startswith("/"))
+async def typed_name(m: Message, state: FSMContext, db: DB, lang: str):
+    """Ism, @username yoki ID bo'yicha qidirish."""
+    await state.clear()
+    word = m.text.strip().lstrip("@").lower()
+    found = [u for u in db.users("ok", "no", "owner")
+             if word and (word in (u["name"] or "").lower() or word in (u["username"] or "").lower() or word == str(u["id"]))]
+    again = Btn(text=t(lang, "b_find"), callback_data="adm:find")
+    if not found:
+        return await m.answer(t(lang, "find_none"), reply_markup=Kb(inline_keyboard=[[again], *back(lang, "users:0").inline_keyboard]))
+    await m.answer(t(lang, "users", n=len(found)),
+                   reply_markup=Kb(inline_keyboard=[*user_keys(db, found[:FOUND]), [again], *back(lang, "users:0").inline_keyboard]))
+
+
+def limit_name(value: int, lang: str) -> str:
+    return t(lang, "lim_none") if value == 0 else t(lang, "lim_n", n=value)
 
 
 def user_view(db: DB, uid: int, lang: str) -> tuple[str, Kb]:
-    u = db.user(uid)
-    on = u["status"] != "no"
-    text = t(lang, "user", name=mention(u), id=uid, d=moment(u["created"], lang), last=moment(u["last"], lang), n=len(db.watches(uid)),
-             plan=plan(db, uid, lang), sum=sums(db.income(uid=uid), lang), s=t(lang, "user_on" if on else "user_off"))
-    keys = [] if uid == db.owner() else [
-        *grant_keys(uid, lang),
-        *([[Btn(text=t(lang, "b_pro_off"), callback_data=f"adm:pro:{uid}:no")]] if db.pro(uid) else []),
-        [Btn(text=t(lang, "b_write_user"), callback_data=f"adm:write:{uid}"),
-         Btn(text=t(lang, "b_kick"), callback_data=f"adm:block:{uid}", style="danger") if on else
-         Btn(text=t(lang, "b_let"), callback_data=f"adm:free:{uid}", style="success")]]
+    u, did, mine, booked = db.user(uid), db.tally(uid=uid), db.watches(uid), db.bookings_count(uid)
+    on, own = u["status"] != "no", db.personal_limit(uid)
+    limit = limit_name(db.daily_limit(uid), lang) + ("" if own < 0 or uid == db.owner() else t(lang, "lim_own"))
+    text = t(lang, "user", name=mention(u), id=uid, d=moment(u["created"], lang), last=moment(u["last"], lang),
+             tl=LANGS.get(u["lang"], "—"), n=len(mine), on=sum(not w.paused for w in mine), lim=limit, today=db.opened_today(uid),
+             sig=did.get("signal", 0), got=did.get("got", 0), add=did.get("watch_add", 0), check=did.get("check", 0),
+             copy=did.get("copy", 0), ask=did.get("ask", 0), days=KEEP_DAYS, b=sum(booked.values()), paid=booked.get("paid", 0),
+             s=t(lang, "user_on" if on else "user_off"))
+    if folk := db.people(uid):                                   # admin odam bilan bog'lana olsin: ism va telefon (hujjat raqami ko'rsatilmaydi)
+        text += "\n\n" + t(lang, "user_people") + "\n" + "\n".join(f"👤 {escape(p.full)} · <code>{escape(p.phone)}</code>" for p in folk)
+    if mine:
+        text += "\n\n" + "\n".join(f"{'⏸' if w.paused else '🔔'} {escape(texts.title(w, lang))}" for w in mine[:10])
+    keys = [[Btn(text=t(lang, "b_user_log"), callback_data=f"adm:ulog:{uid}:all:0")]]
+    if uid != db.owner():
+        keys += [[Btn(text=t(lang, "b_user_limit", x=t(lang, "lim_all") if own < 0 else limit_name(own, lang)), callback_data=f"adm:ulimit:{uid}")],
+                 [Btn(text=t(lang, "b_user_reset", n=db.opened_today(uid)), callback_data=f"adm:ureset:{uid}")],
+                 [Btn(text=t(lang, "b_write_user"), callback_data=f"adm:write:{uid}"),
+                  Btn(text=t(lang, "b_kick"), callback_data=f"adm:block:{uid}", style="danger") if on else
+                  Btn(text=t(lang, "b_let"), callback_data=f"adm:free:{uid}", style="success")]]
     return text, Kb(inline_keyboard=[*keys, [Btn(text=t(lang, "b_users"), callback_data="adm:users:0")]])
 
 
-# ---------------------------------------------------------------- narxlar va xizmatlar
+# ---------------------------------------------------------------- jurnal: kim, qachon, nima qildi
 
-def prices_view(db: DB, lang: str) -> tuple[str, Kb]:
+def what(event, lang: str) -> str:
+    """Harakat nomi va tafsiloti. Menyu tugmasi va til kalit bo'lib saqlanadi: admin o'z tilida o'qiydi."""
+    kind, detail = event["kind"], event["detail"] or ""
+    name = t(lang, f"ev_{kind}") if f"ev_{kind}" in T else kind
+    if kind == "menu" and detail in T:
+        detail = t(lang, detail)
+    elif kind in ("lang", "join"):
+        detail = LANGS.get(detail, detail)
+    return name + (f": {escape(detail[:120])}" if detail else "")
+
+
+def log_view(db: DB, lang: str, group: str, page: int, uid: int | None = None) -> tuple[str, Kb]:
+    kinds, total = GROUPS[group], db.events_total(uid, GROUPS[group])
+    pages = max(1, -(-total // LOG_PAGE))
+    page = max(0, min(page, pages - 1))
+    names, lines = {}, []
+    for e in db.events(uid, kinds, LOG_PAGE, page * LOG_PAGE):
+        when = datetime.fromtimestamp(e["at"], TZ)
+        who = ""
+        if uid is None:
+            if e["user_id"] not in names:
+                u = db.user(e["user_id"])
+                names[e["user_id"]] = f'<a href="tg://user?id={e["user_id"]}">{escape(((u["name"] if u else "") or str(e["user_id"]))[:24])}</a>'
+            who = names[e["user_id"]] + " · "
+        lines.append(f"<code>{when:%d.%m %H:%M}</code> {who}{what(e, lang)}")
+    head = t(lang, "log_user", name=mention(db.user(uid))) if uid is not None else t(lang, "log")
+    text = f"{head}\n{t(lang, 'log_page', a=page + 1, b=pages, n=total)}\n\n" + ("\n".join(lines) or t(lang, "log_none"))
+    go = (lambda g, p: f"adm:ulog:{uid}:{g}:{p}") if uid is not None else (lambda g, p: f"adm:log:{g}:{p}")
+    tabs = [Btn(text=("● " if g == group else "") + t(lang, f"lg_{g}"), callback_data=go(g, 0)) for g in GROUPS]
+    nav = ([Btn(text="◀️", callback_data=go(group, page - 1))] if page else []) + (
+        [Btn(text="▶️", callback_data=go(group, page + 1))] if page + 1 < pages else [])
+    foot = [Btn(text=t(lang, "back"), callback_data=f"adm:user:{uid}" if uid is not None else "adm:panel")]
+    if uid is None:
+        foot.append(Btn(text=t(lang, "b_log_excel"), callback_data="adm:logx"))
+    return text, Kb(inline_keyboard=[tabs[:3], tabs[3:5], tabs[5:], *([nav] if nav else []), foot])
+
+
+# ---------------------------------------------------------------- statistika va holat
+
+def stats(db: DB, lang: str) -> str:
+    day, week, month = midnight(), midnight(6), midnight(29)
+    d1, d7, d30 = db.tally(day_ago()), db.tally(day_ago(6)), db.tally(day_ago(29))
+    everything, active, booked = db.watches(), db.watches(active=True), db.bookings_count()
+    routes = Counter(texts.route(w, lang) for w in everything).most_common(5)
+    langs = Counter(u["lang"] for u in db.users("owner", "ok"))
+    busy = [(db.user(uid), n) for uid, n in db.busiest(week)]
+    three = lambda kind: {f"{kind}1": d1.get(kind, 0), f"{kind}7": d7.get(kind, 0), f"{kind}30": d30.get(kind, 0)}
+    return t(lang, "stats", n=db.count(), new1=db.count("created>=?", day), new7=db.count("created>=?", week),
+             new30=db.count("created>=?", month), act1=db.count("last>=?", day), act7=db.count("last>=?", week),
+             act30=db.count("last>=?", month), uz=langs["uz"], ru=langs["ru"], en=langs["en"], off=len(db.users("no")),
+             w=len(active), train=sum("train" in w.modes for w in active), bus=sum("bus" in w.modes for w in active),
+             paused=len(everything) - len(active), **three("watch_add"), **three("signal"), **three("got"), **three("check"),
+             **three("copy"), **three("ask"), **three("booked"), **three("paid"), **three("watch_full"), people=db.people_count(),
+             auto=db.reached("menu", "menu_auto"), ball=sum(booked.values()), bpaid=booked.get("paid", 0),
+             busy="\n".join(f"{i}. {mention(u)} ({n})" for i, (u, n) in enumerate(busy, 1) if u) or "—",
+             top="\n".join(f"{i}. {escape(r)} ({n})" for i, (r, n) in enumerate(routes, 1)) or "—")
+
+
+def limits_view(db: DB, watcher: Watcher, lang: str) -> tuple[str, Kb]:
     conf = db.conf
-    card = f"<code>{card_text(conf['card'])}</code>, {escape(conf['holder'] or '—')}" if conf["card"] else t(lang, "no_card")
-    keys = [[Btn(text=t(lang, "b_plan", d=period(int(d), lang), p=texts.money(p, lang) or t(lang, "price_off")), callback_data=f"adm:price:{d}")]
-            for d, p in sorted(conf["prices"].items(), key=lambda x: int(x[0]))]
-    return t(lang, "prices", card=card), Kb(inline_keyboard=[
-        *keys, [Btn(text=t(lang, "b_card"), callback_data="adm:card", style=None if conf["card"] else "primary")], *back(lang).inline_keyboard])
-
-
-def services_view(db: DB, lang: str) -> tuple[str, Kb]:
-    conf = db.conf
-    short = lambda x: t(lang, "sv_" + x).split(":")[0]           # tugmaga sig'sin: to'liq matni foydalanuvchining tarifida ko'rinadi
-    keys = [[Btn(text=f"{'🆓' if conf.free(x) else '⭐️'} {short(x)}", callback_data=f"adm:sv:{x}")] for x in SERVICES]
-    return t(lang, "services"), Kb(inline_keyboard=[
-        *keys, [Btn(text=t(lang, "b_free_watches", n=conf["watches"]), callback_data="adm:step:watches")],
-        [Btn(text=t(lang, "b_free_days", n=conf["days"]), callback_data="adm:step:days")],
+    text = t(lang, "limits", a=watcher.calls("train"), b=watcher.calls("bus"), ta=texts.pace(watcher.cycle("train"), lang),
+             tb=texts.pace(watcher.cycle("bus"), lang))
+    return text, Kb(inline_keyboard=[
+        [Btn(text=t(lang, "b_max_daily", x=limit_name(conf["daily"], lang)), callback_data="adm:step:daily")],
+        [Btn(text=t(lang, "b_max_days", n=conf["days"]), callback_data="adm:step:days")],
         [Btn(text=t(lang, "b_advise"), callback_data="adm:advise")], *back(lang).inline_keyboard])
 
 
-@router.message(Edit.price, F.text, ~F.text.in_(MENU_TEXTS), ~F.text.startswith("/"))
-async def typed_price(m: Message, state: FSMContext, db: DB, lang: str):
-    digits = re.sub(r"[\s.,']|so.?m|сум|uzs", "", m.text, flags=re.I)
-    if not re.fullmatch(r"\d{1,9}", digits):
-        return await m.answer(t(lang, "price_bad"))
-    days = (await state.get_data())["days"]
-    await state.clear()
-    db.conf.set_price(days, int(digits))
-    text, kb = prices_view(db, lang)
-    await m.answer(text, reply_markup=kb)
-
-
-@router.message(Edit.card, F.text, ~F.text.in_(MENU_TEXTS), ~F.text.startswith("/"))
-async def typed_card(m: Message, state: FSMContext, lang: str):
-    card = re.sub(r"[\s\-]", "", m.text)
-    if not re.fullmatch(r"\d{16}", card):
-        return await m.answer(t(lang, "card_bad"))
-    await state.set_state(Edit.holder)
-    await state.set_data({"card": card})
-    await m.answer(t(lang, "holder_ask"))
-
-
-@router.message(Edit.holder, F.text, ~F.text.in_(MENU_TEXTS), ~F.text.startswith("/"))
-async def typed_holder(m: Message, state: FSMContext, db: DB, lang: str):
-    card = (await state.get_data())["card"]
-    await state.clear()
-    db.conf.data.update(card=card, holder=re.sub(r"\s+", " ", m.text).strip()[:60])
-    db.conf.save()
-    text, kb = prices_view(db, lang)
-    await m.answer(text, reply_markup=kb)
-
-
-# ---------------------------------------------------------------- bron hisoblari
+# ---------------------------------------------------------------- avtobus bron hisobi
 
 def hidden(login: str) -> str:
-    """'aziz.karimov@gmail.com' -> 'az•••@gmail.com', '+998901234567' -> '+9•••4567'."""
+    """'aziz.karimov@gmail.com' -> 'az•••@gmail.com'."""
     head, at, tail = login.partition("@")
     return f"{head[:2]}•••@{tail}" if at else f"{login[:2]}•••{login[-4:]}"
 
 
-def desk_view(db: DB, cfg: Config, lang: str) -> tuple[str, Kb]:
-    lines, keys = {}, []
-    for mode in cfg.desks:
-        pair = db.account(mode) or cfg.logins.get(mode)
-        lines[mode] = f"<b>{escape(hidden(pair[0]))}</b> ✅" if pair else t(lang, "desk_none")
-        keys.append([Btn(text=t(lang, f"b_desk_{mode}"), callback_data=f"adm:acc:{mode}", style=None if pair else "primary"),
-                     *([Btn(text=t(lang, "b_acc_off"), callback_data=f"adm:accoff:{mode}")] if db.account(mode) else [])])
-    return t(lang, "desk" if cfg.rail_desk else "desk_bus", **lines), Kb(inline_keyboard=[*keys, *back(lang).inline_keyboard])
+def desk_view(db: DB, lang: str) -> tuple[str, Kb]:
+    pair = db.account("bus")
+    keys = [[Btn(text=t(lang, "b_acc_set"), callback_data="adm:acc", style=None if pair else "primary"),
+             *([Btn(text=t(lang, "b_acc_off"), callback_data="adm:accoff")] if pair else [])]]
+    return (t(lang, "desk", bus=f"<b>{escape(hidden(pair[0]))}</b> ✅" if pair else t(lang, "desk_none")),
+            Kb(inline_keyboard=[*keys, *back(lang).inline_keyboard]))
 
 
 @router.message(Edit.login, F.text, ~F.text.in_(MENU_TEXTS), ~F.text.startswith("/"))
 async def typed_login(m: Message, state: FSMContext, tell, lang: str):
     login = m.text.strip()
     await tell.delete(m.chat.id, m.message_id)
-    if "@" not in login:                                        # telefon: saytdagi maydon +998 bilan to'ladi
-        try:
-            login = phone(login)
-        except FieldError as e:
-            return await m.answer(t(lang, e.key))
+    if "@" not in login or " " in login:
+        return await m.answer(t(lang, "acc_email"))
     await state.update_data(login=login)
     await state.set_state(Edit.password)
     await m.answer(t(lang, "acc_password"))
 
 
 @router.message(Edit.password, F.text, ~F.text.in_(MENU_TEXTS), ~F.text.startswith("/"))
-async def typed_password(m: Message, state: FSMContext, booker: Booker, tell, lang: str):
+async def typed_password(m: Message, state: FSMContext, db: DB, booker: Booker, tell, lang: str):
     d = await state.get_data()
     await state.clear()
     await tell.delete(m.chat.id, m.message_id)                  # parol suhbatda ochiq qolib ketmasin
     wait = await m.answer(t(lang, "acc_try"))
     try:
-        await booker.connect(d["mode"], d["login"], m.text.strip())
+        await booker.connect(d["login"], m.text.strip())
     except BookError as e:
-        log.warning("Hisob ulanmadi (%s): %s", d["mode"], e)
-        text = t(lang, "acc_robot") if e.key == "be_robot" else t(lang, "acc_fail", x=escape(t(lang, e.key, **e.values)))
-        return await redraw(wait, text, Kb(inline_keyboard=[
-            [Btn(text=t(lang, "b_acc_set"), callback_data=f"adm:acc:{d['mode']}")], *back(lang, "desk").inline_keyboard]))
-    log.info("Hisob ulandi: %s", d["mode"])
+        log.warning("Hisob ulanmadi: %s", e)
+        return await redraw(wait, t(lang, "acc_fail", x=escape(t(lang, e.key, **e.values))), Kb(inline_keyboard=[
+            [Btn(text=t(lang, "b_acc_set"), callback_data="adm:acc")], *back(lang, "desk").inline_keyboard]))
+    log.info("Bron hisobi ulandi")
+    db.log(m.from_user.id, "desk", f"hisob ulandi: {hidden(d['login'])}")
     await redraw(wait, t(lang, "acc_saved"), back(lang, "desk"))
-
-
-# ---------------------------------------------------------------- statistika va holat
-
-def stats(db: DB, lang: str) -> str:
-    day, week = midnight(), midnight(6)
-    active = db.watches(active=True)
-    routes = Counter(texts.route(w, lang) for w in db.watches()).most_common(5)
-    states = Counter(r["state"] for r in db.c.execute("SELECT state FROM bookings"))
-    langs = Counter(u["lang"] for u in db.users("owner", "ok"))
-    return t(lang, "stats", n=db.count(), new1=db.count("created>=?", day), new7=db.count("created>=?", week),
-             act1=db.count("last>=?", day), act7=db.count("last>=?", week), uz=langs["uz"], ru=langs["ru"], en=langs["en"],
-             off=len(db.users("no")), pro=db.count(PRO_NOW, time.time()), sum1=sums(db.income(month_start()), lang), sum=sums(db.income(), lang),
-             w=len(active), train=sum("train" in w.modes for w in active), bus=sum("bus" in w.modes for w in active),
-             sig=db.tally("signal"), b=sum(states.values()), paid=states["paid"],
-             top="\n".join(f"{i}. {escape(r)} ({n})" for i, (r, n) in enumerate(routes, 1)) or "—")
 
 
 @router.message(Command("status", "holat"))
@@ -338,6 +351,15 @@ async def show_status(m: Message, db: DB, watcher: Watcher, cfg: Config, lang: s
     if m.from_user.id != db.owner():
         return await m.answer(t(lang, "adm_only"))
     await m.answer(status_text(db, watcher, cfg, lang))
+
+
+def booker_problem(watcher: Watcher, lang: str) -> str:
+    """Avtobus avto-broni holati: hisob ulanmagan, vaqtincha to'xtagan yoki ishlayapti."""
+    booker = watcher.booker
+    if not booker or not booker.desk():
+        return t(lang, "st_book_off")
+    broken = booker.problem()
+    return t(lang, "st_book_bad", x=escape(t(lang, broken.key, **broken.values))) if broken else t(lang, "st_book_ok")
 
 
 def status_text(db: DB, watcher: Watcher, cfg: Config, lang: str) -> str:
@@ -354,7 +376,10 @@ def status_text(db: DB, watcher: Watcher, cfg: Config, lang: str) -> str:
         else:
             mark = t(lang, "st_first")
         lines.append(f"<b>{t(lang, mode)}</b>: {mark}")
-    lines += ["", t(lang, "st_count", n=len(active)), t(lang, "st_hot", n=f"{cfg.hot_every:.0f}")]
+    if error := booker_problem(watcher, lang):
+        lines.append(error)
+    lines += ["", t(lang, "st_count", n=len(active)), t(lang, "st_calls", a=watcher.calls("train"), b=watcher.calls("bus")),
+              t(lang, "st_hot", n=f"{cfg.hot_every:.0f}"), t(lang, "st_log", n=db.events_total())]
     used, limit = memory(cfg.memory if cfg.light else 0)
     if cfg.light and used:
         lines.append(t(lang, "st_memory", a=used, b=limit))
@@ -385,7 +410,7 @@ async def got_file(m: Message, state: FSMContext, db: DB, tell, lang: str):
         return await m.answer(t(lang, "restore_bad"), reply_markup=back(lang, "base"))
     await state.clear()
     keys = "" if info["people"] == 0 else t(lang, "restore_keys_ok" if info["open"] == info["people"] else "restore_keys_bad")
-    await m.answer(t(lang, "restore_sure", n=info["users"], w=info["watches"], pay=info["payments"], when=moment(info["last"], lang), keys=keys),
+    await m.answer(t(lang, "restore_sure", n=info["users"], w=info["watches"], when=moment(info["last"], lang), keys=keys),
                    reply_markup=Kb(inline_keyboard=[[Btn(text=t(lang, "b_restore_ok"), callback_data="adm:replace", style="danger")],
                                                     [Btn(text=t(lang, "cancel"), callback_data="adm:base")]]))
 

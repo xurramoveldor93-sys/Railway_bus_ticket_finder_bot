@@ -11,9 +11,11 @@ import asyncio
 import logging
 import random
 import time
+from collections import defaultdict
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
+from itertools import count
 
 import places
 from config import Config, now
@@ -28,6 +30,9 @@ MAX_REMIND = 3          # shundan ko'p joy birdan chiqsa, eslatmalar yuborilmayd
 MAX_HOT = 3             # bir vaqtda tez tekshiriladigan reyslar soni
 PLENTY = 5              # shuncha ortiqcha joy bo'lsa, xaritani har safar ochib o'tirmaymiz
 SOON = timedelta(minutes=5)
+IDLE = 60               # kuzatuv yo'q paytda navbat shuncha soniyada bir qaraladi (yangi qidiruv ochilsa, darhol uyg'onadi)
+TIDY = 60               # tozalash (o'tgan kunlar, muddati kelgan xabarlar, eski jurnal) necha soniyada bir
+SENDERS = 12            # bitta reys haqida bir vaqtda shuncha odamga xabar ketadi (Telegram chegarasini bot.py dagi Tell ushlab turadi)
 
 
 @dataclass
@@ -49,7 +54,6 @@ class Site:
     error: SiteError | None = None
     last_call: float = 0
     took: float = 0       # bitta murojaat o'rtacha necha soniya olyapti (kuchsiz serverda uzayadi)
-    turn: int = 0         # nechanchi navbat: uchtadan ikkitasi navbatsiz (Pro) qidiruvlarniki
     slow: float = 1       # sayt bloklasa, shuncha marta sekinlashamiz; bir soat tinch o'tsa, qaytadan tezlashamiz
     slow_at: float = 0
 
@@ -78,13 +82,15 @@ def route(w: Watch, mode: str) -> tuple[str, str]:
 
 class Watcher:
     def __init__(self, cfg: Config, db: DB, bus, rail, tell, booker=None):
-        self.cfg, self.db, self.tell, self.booker = cfg, db, tell, booker
+        self.cfg, self.db, self.tell, self.booker = cfg, db, tell, booker      # booker: avtobusda avto-bron (booking.py)
         self.sites = {"bus": Site("bus", bus, cfg.bus_every, cfg.gap * 0.75),
                       "train": Site("train", rail, cfg.rail_every, cfg.gap * 1.5)}
         self.hot: dict[tuple, tuple[float, Trip]] = {}      # (ish, reys) -> (qachon, reys): tez tekshiriladiganlar
         self.cache: dict[tuple, tuple[float, set, dict]] = {}   # (tur, ish) -> (vaqt, kunlar, natijalar)
         self.checking: set[int] = set()     # birinchi tekshiruvi ketayotgan kuzatuvlar (natijasi ekranda ko'rsatiladi)
-        self._deliver_lock = asyncio.Lock()
+        # Har bir kuzatuvning o'z qulfi: bitta odamga xabar ketayotgani boshqalarnikini kutdirmaydi.
+        self._locks: defaultdict[int, asyncio.Lock] = defaultdict(asyncio.Lock)
+        self._senders = asyncio.Semaphore(SENDERS)
 
     # ------------------------------------------------------------ ishlar ro'yxati
 
@@ -116,23 +122,20 @@ class Watcher:
     def _watchers(self, mode: str, job: tuple) -> list[Watch]:
         return [w for w in self._active() if mode in w.modes and route(w, mode) == job[:2]]
 
-    def _first(self, mode: str) -> dict[tuple, list[str]]:
-        """Navbatsiz tekshiriladigan ishlar (Pro xizmati)."""
-        return self.jobs(mode, [w for w in self._active() if self.db.can(w.user_id, "fast")])
+    def calls(self, mode: str) -> int:
+        """Bir aylanishda saytga nechta so'rov ketadi: poyezdda har bir yo'nalish va kun alohida, avtobusda bitta so'rov uch kunni beradi."""
+        jobs = self.jobs(mode)
+        return len(jobs) if mode == "train" else sum(-(-len(d) // 3) for d in jobs.values())
 
-    def cycle(self, mode: str, watches: list[Watch] | None = None, fast: bool = False) -> float:
-        """Har bir kun amalda necha soniyada bir tekshiriladi (qidiruvlar ko'paysa, uzayadi). `fast`: navbatsizlar uchun."""
+    def cycle(self, mode: str) -> float:
+        """Har bir kun amalda necha soniyada bir tekshiriladi (qidiruvlar ko'paysa, uzayadi). Navbat hammaga bir xil."""
         site = self.sites[mode]
         one = site.gap * site.slow * 1.05 + (site.took or (1.5 if mode == "train" else 3))
-        calls = lambda jobs: len(jobs) if mode == "train" else sum(-(-len(d) // 3) for d in jobs.values())
-        n = calls(self.jobs(mode, watches))
-        if fast:
-            n = min(n, 1.5 * calls(self._first(mode)))
-        return max(site.every * site.slow, n * one)
+        return max(site.every * site.slow, self.calls(mode) * one)
 
     def pace(self, w: Watch) -> float:
         """Shu kuzatuv necha soniyada bir tekshirilib turibdi."""
-        return max(self.cycle(mode, fast=self.db.can(w.user_id, "fast")) for mode in w.modes)
+        return max(self.cycle(mode) for mode in w.modes)
 
     # ------------------------------------------------------------ saytga murojaat
 
@@ -180,14 +183,14 @@ class Watcher:
     # ------------------------------------------------------------ xabar berish qarori
 
     async def deliver(self, w: Watch, st: Status, quiet: bool = False) -> None:
-        async with self._deliver_lock:
+        async with self._locks[w.id]:
             t, free, ts = st.trip, free_for(w, st), time.time()
             s = self.db.seen(w.id, t.mode, t.key, t.date)
             if free >= w.need:
                 if quiet:                                          # hozirgina ekranda ko'rsatildi
                     s.state, s.acked = "yes", 1
                 elif s.state != "yes":
-                    booking = bool(self.booker) and self.booker.offer(w, st)      # Pro: bron xabardan ham oldin boshlanadi
+                    booking = bool(self.booker) and self.booker.offer(w, st)      # avtobus: bron xabardan ham oldin boshlanadi
                     s.msg_id, s.text = await self.tell.alert(w, st, 1, booking)
                     s.state, s.acked, s.alerts, s.alert_at, s.since = "yes", int(booking), 1, ts, ts
                 elif self.booker and self.booker.retry(w, st):     # bron sayt javob bermagani uchun o'xshamagan edi, joy hali bor
@@ -220,17 +223,22 @@ class Watcher:
         keyingi tekshiruv to'g'rilaydi."""
         return bool(self.booker) and w.id in self.booker.busy
 
+    async def _deliver(self, w: Watch, st: Status) -> None:
+        async with self._senders:
+            try:
+                await self.deliver(w, st)
+            except Exception as e:   # Telegram javob bermadi: holat saqlanmadi, keyingi tekshiruvda qayta yuboriladi
+                log.warning("Xabar yuborilmadi (kuzatuv %s): %r", w.id, e)
+
     async def dispatch(self, mode: str, job: tuple, st: Status) -> None:
-        needs = []
-        for w in self._watchers(mode, job):
-            if fits(w, st.trip):
-                needs.append(w.need)
-                try:
-                    await self.deliver(w, st)
-                except Exception as e:   # Telegram javob bermadi: holat saqlanmadi, keyingi tekshiruvda qayta yuboriladi
-                    log.warning("Xabar yuborilmadi (kuzatuv %s): %r", w.id, e)
+        """Bitta reys natijasini shu yo'nalishni kutayotgan hammaga yetkazadi: bir vaqtda, navbat kutdirmasdan."""
+        watches = [w for w in self._watchers(mode, job) if fits(w, st.trip)]
+        if len(watches) == 1:
+            await self._deliver(watches[0], st)
+        elif watches:
+            await asyncio.gather(*(self._deliver(w, st) for w in watches))
         if mode == "bus":
-            self._plan_hot(job, st, min(needs, default=0))
+            self._plan_hot(job, st, min((w.need for w in watches), default=0))
 
     def _plan_hot(self, job: tuple, st: Status, need: int) -> None:
         key = (job, st.trip.date, st.trip.key)
@@ -310,7 +318,7 @@ class Watcher:
         if mode == "bus":
             self.hot = {k: v for k, v in self.hot.items() if k[0] in jobs and k[1] in jobs[k[0]]}
         if not jobs:
-            return 60
+            return IDLE
         if site.paused_until > clock:
             return min(site.paused_until - clock, 30)
         if mode == "train" and self.rail_break():
@@ -318,11 +326,7 @@ class Watcher:
         queue = [(site.next.get(k, 0), 0, k) for k in jobs]
         if mode == "bus":
             queue += [(due, 1, k) for k, (due, _) in self.hot.items()]
-        if ready := [x for x in queue if x[0] <= clock]:
-            site.turn += 1                      # har uchinchi navbat hammaniki: bepul qidiruvlar ham to'xtab qolmaydi
-            first = self._first(mode) if site.turn % 3 else {}
-            queue = [x for x in ready if (x[2][0] if x[1] else x[2]) in first] or ready
-        due, is_hot, key = min(queue, key=lambda x: x[0])
+        due, is_hot, key = min(queue, key=lambda x: x[0])       # eng uzoq kutgani birinchi: navbat hammaga bir xil
         if due > clock:
             return max(0.1, due - clock)
         try:
@@ -363,26 +367,33 @@ class Watcher:
 
     async def housekeeping(self) -> None:
         """O'tib ketgan kunlarni olib tashlaydi va jurnalga bot ishlayotganini yozib turadi."""
-        while True:
+        for n in count():
             try:
                 parts = [f"{s.client.title} {s.checks} marta, oxirgisi {s.last_ok:%H:%M:%S}"
                          + (f", hozir xato: {s.error}" if s.fails else "") for s in self.sites.values() if s.last_ok]
                 if self.cfg.light:
                     parts.append("xotira {}/{} MB".format(*memory(self.cfg.memory)))
-                if parts:
+                if parts and n % 5 == 0:
                     log.info("Ishlayapti: %s", "; ".join(parts))
-                today = now().date().isoformat()
+                today, alive = now().date().isoformat(), set()
                 for w in self.db.watches():
                     left = [d for d in w.dates if d >= today]
                     if not left:
                         self.db.delete(w.id)
+                        self.db.log(w.user_id, "watch_end", self.tell.title(w))
                         await self.tell.expired(w)
-                    elif left != w.dates:
+                        continue
+                    alive.add(w.id)
+                    if left != w.dates:
                         w.dates = left
                         self.db.save(w)
+                for wid in [x for x, lock in self._locks.items() if x not in alive and not lock.locked()]:
+                    del self._locks[wid]
+                await self.tell.wipe()                     # yo'lovchi ma'lumoti ko'rsatilgan xabarlar suhbatda qolib ketmasin
+                self.db.prune_events()
             except Exception:
                 log.exception("Tozalashda xato")
-            await asyncio.sleep(300)
+            await asyncio.sleep(TIDY)
 
     async def run(self) -> None:
         await asyncio.gather(self.loop("bus"), self.loop("train"), self.housekeeping())

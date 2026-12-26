@@ -1,9 +1,10 @@
+# Render: New > Blueprint > shu ombor. BOT_TOKEN va OWNER_ID ni Render o'zi so'raydi.
 services:
   - type: web
     name: railway-bus-ticket-bot
     runtime: docker
     region: frankfurt
-    plan: free
+    plan: free              # uxlab qolmasligi uchun UptimeRobot har 5 daqiqada murojaat qiladi (README)
     healthCheckPath: /
     autoDeployTrigger: commit
     envVars:
@@ -11,7 +12,4 @@ services:
         sync: false
       - key: OWNER_ID
         sync: false
-      - key: CHROME_CDP_URL
-        value: http://127.0.0.1:9222
-      - key: KALIT
-        sync: false
+      # Ixtiyoriy: KALIT (profillarni shifrlash kaliti). Kerak bo'lsa, Render'da Environment bo'limida o'zingiz qo'shasiz.

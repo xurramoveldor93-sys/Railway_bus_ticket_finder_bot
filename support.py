@@ -14,9 +14,8 @@ from aiogram.types import CallbackQuery, InlineKeyboardButton as Btn, InlineKeyb
 
 from i18n import t
 from i18n_guide import GUIDE, PAGES
-from shop import mention
 from storage import DB
-from texts import escape
+from texts import escape, mention
 from ui import ASK, HELP_BTN, MENU_TEXTS, redraw, rows
 
 log = logging.getLogger("savol")
@@ -90,6 +89,7 @@ async def asked(m: Message, state: FSMContext, db: DB, tell, lang: str):
     await tell._send(owner, t(theirs, "ask_new", name=mention(db.user(uid))))
     copy = await m.copy_to(owner, reply_markup=answer_keys(uid, theirs))      # matn, rasm, ovozli xabar: qanday bo'lsa, shunday boradi
     db.add_question(uid, copy.message_id)
+    db.log(uid, "ask")                                         # savol matni jurnalga yozilmaydi: u adminning suhbatida turibdi
     log.info("Savol: %s (%s)", m.from_user.full_name, uid)
     await m.answer(t(lang, "ask_sent"))
 
@@ -115,6 +115,7 @@ async def send_answer(m: Message, uid: int, db: DB, tell, lang: str) -> None:
         log.info("Javob yetib bormadi (%s): %s", uid, e)
         return await m.answer(t(lang, "reply_fail"))
     db.answered(uid)
+    db.log(uid, "answer")
     await m.answer(t(lang, "reply_ok"))
 
 
