@@ -43,11 +43,13 @@ echo.
 git fetch -q origin
 if errorlevel 1 goto noaccess
 
-rem GitHub'da fayllar bo'lsa, ustiga yozamiz (tarix qoladi)
+rem GitHub'da fayllar bo'lsa, local o'zgarishlarni saqlab, yangilanamiz
 git rev-parse -q --verify origin/main >nul 2>nul
 if errorlevel 1 goto fresh
-git reset -q origin/main
-if not defined NEWREPO goto add
+if not defined NEWREPO (
+    rem Eski repo: local o'zgarishlarni saqlab, pull qilamiz
+    git pull -q --rebase origin main
+)
 for /f "delims=" %%f in ('git ls-files -d') do git checkout -q -- "%%f"
 goto add
 

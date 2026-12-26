@@ -32,7 +32,6 @@ from aiohttp import web
 import admin
 import backup
 import dates
-import oauth
 import pay
 import places
 import pro
@@ -42,7 +41,6 @@ import texts
 from booking import Booker
 from config import TZ, Config, now, save_env
 from i18n import CHOOSE, LANGS, MONTH_TITLES, WEEK_SHORT, guess, t
-from oauth import GoogleUser
 from pay import PayTell
 from people import Vault
 from pro import Profile, ProTell, by_hand, copy_key, ready_note, trip_tag, watch_keys, who_is
@@ -252,19 +250,9 @@ async def picked_lang(q: CallbackQuery, state: FSMContext, db: DB, tell: Tell):
 
 
 @router.message(CommandStart())
-async def start(m: Message, state: FSMContext, tell: Tell, cfg: Config, db: DB):
+async def start(m: Message, state: FSMContext, tell: Tell):
     await state.clear()
-    uid = m.from_user.id
-
-    # Agar Google OAuth sozlangan bo'lsa va foydalanuvchi hali ro'yxatdan o'tmagan bo'lsa
-    if cfg.google_client_id and cfg.oauth_callback_url and not db.status(uid):
-        state_val = oauth.generate_state()
-        oauth_states[state_val] = uid  # state ni saqlaymiz
-        auth_url = oauth.get_auth_url(cfg, state_val)
-        await tell._send(uid, "Google orqali ro'yxatdan o'tish uchun quyidagi tugmani bosing:",
-                        Kb(inline_keyboard=[[Btn(text="🔐 Google bilan kirish", url=auth_url, style="primary")]]))
-    else:
-        await tell.ask_lang(uid)
+    await tell.ask_lang(m.from_user.id)
 
 
 @router.message(Command("lang", "til"))
@@ -964,46 +952,9 @@ async def login(cfg: Config) -> Bot:
             await asyncio.sleep(15)
 
 
-# OAuth state saqlash uchun global o'zgaruvchi
-oauth_states: dict[str, int] = {}  # state -> telegram user_id
-
-
 async def answer_port(port: int, cfg: Config, db: DB, tell: Tell) -> None:
     """Ayrim serverlar dastur port ochishini kutadi. Bu sahifa faqat bot ishlayotganini bildiradi."""
     app = web.Application()
-
-    # OAuth callback handler
-    if cfg.google_client_id and cfg.oauth_callback_url:
-
-        def on_auth(user: GoogleUser, state: str) -> None:
-            """Google orqali kirgan foydalanuvchini qayta ishlaydi."""
-            uid = oauth_states.pop(state, None)
-            if uid is None:
-                log.warning("OAuth state topilmadi: %s", state)
-                return
-
-            # Foydalanuvchini yangilaymiz yoki yaratamiz
-            existing = db.user(uid)
-            if existing:
-                db.set_user(uid, user.name, existing["status"])
-                db.touch(uid, user.name, user.email)
-            else:
-                db.set_user(uid, user.name, "ok")
-                db.touch(uid, user.name, user.email)
-
-            # Agar bu birinchi foydalanuvchi bo'lsa, admin qilamiz
-            if not db.owner():
-                db.set_user(uid, user.name, "owner")
-                log.info("Bot egasi (Google OAuth): %s (%s)", user.name, uid)
-
-            # Foydalanuvchiga xabar yuboramiz
-            try:
-                tell.menu(uid, "ready")
-            except Exception as e:
-                log.error("OAuth'dan keyin xabar yuborilmadi: %s", e)
-
-        oauth.setup_oauth_routes(app, cfg, on_auth)
-
     app.router.add_get("/{path:.*}", lambda _: web.Response(text="Bot ishlayapti"))
     runner = web.AppRunner(app, access_log=None)
     await runner.setup()
